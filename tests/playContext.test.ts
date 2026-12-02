@@ -5,7 +5,7 @@ import { attachHistoryContexts, compactHistory, expandHistory, historyContexts, 
 import type { GameRecord } from '../src/stats';
 import { mergeHistories, historyToCsv } from '../src/backup';
 import { emptyCognition } from '../src/engine/telemetry';
-const code = '11ub3234243'; // material, night/preview/next/android/auto, all media, explicit overrides
+const code = '11vb3234243'; // material, night/preview/next/android/auto, all media, explicit overrides
 const legacy: GameRecord = { score: 100, endedAt: 12345, moves: 30, lines: 4, balls: 20, completed: true, maxLine: 5, durationMs: 2000, mode: 'easy' };
 describe('versioned play context', () => {
   it('uses the same fixed code on both platforms', () => {

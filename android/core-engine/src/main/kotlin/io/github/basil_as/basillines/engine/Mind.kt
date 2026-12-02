@@ -37,7 +37,8 @@ data class MindReport(
     val hintsPer100: Double,
     val missesPer100: Double,
     val clearingShare: Double,
-    val growth: Growth?
+    val growth: Growth?,
+    val sessionChange: Pair<Int, Int>? = null
 )
 
 enum class FindingId { WINDOW, CHRONOTYPE, TIRED, FRESH, TEMPO_FAST, TEMPO_SLOW, TEMPO_MID, SLOWDOWN, STEADY, ERRATIC, IMPULSIVE, PLANNER, TIGHT, CALM, GROWTH, WEEKDAY }
@@ -65,10 +66,10 @@ object Mind {
     }
 
     fun report(history: List<GameRecord>, fallbackOffsetMinutes: Int = java.util.TimeZone.getDefault().rawOffset / 60_000): MindReport {
-        val means = ModeId.entries.associateWith { m -> avg(history.filter { it.mode == m && it.moves >= MIN_MOVES }.map { it.score.toDouble() }) }
+        val means = ModeId.entries.associateWith { m -> avg(history.filter { it.mode == m && it.completed && it.moves >= MIN_MOVES }.map { it.score.toDouble() }) }
         val played = history.mapNotNull { r ->
             val c = r.cog ?: return@mapNotNull null
-            if (c[CogKey.TM] == 0L || r.moves < MIN_MOVES) return@mapNotNull null
+            if (!r.completed || c[CogKey.TM] == 0L || r.moves < MIN_MOVES) return@mapNotNull null
             val mean = means[r.mode] ?: 0.0
             Played(r, if (mean > 0) 100.0 * r.score / mean else 100.0, r.endedAt - r.durationMs, c[CogKey.THINK].toDouble() / c[CogKey.TM])
         }
@@ -113,12 +114,24 @@ object Mind {
         val groups = List(4) { mutableListOf<Double>() }
         var position = 0
         var lastEnd = Long.MIN_VALUE / 2
+        val session = mutableListOf<GameRecord>()
+        val changes = mutableListOf<Double>()
+        fun finishSession() {
+            val first = session.firstOrNull() ?: return
+            val base = relOf[first] ?: return
+            val later = session.drop(2).filter { it.mode == first.mode }.mapNotNull { relOf[it] }
+            if (later.isNotEmpty()) changes += base - avg(later)
+        }
         for (g in chrono) {
             val start = g.endedAt - g.durationMs
-            position = if (start - lastEnd > SESSION_GAP_MS) 1 else position + 1
+            position = if (start - lastEnd > SESSION_GAP_MS) { finishSession(); session.clear(); 1 } else position + 1
+            session += g
             lastEnd = g.endedAt
             relOf[g]?.let { groups[minOf(position, 4) - 1].add(it) }
         }
+
+        finishSession()
+        val sessionChange = if (changes.size >= 6) changes.size to Math.round(avg(changes)).toInt() else null
 
         var tempo: Tempo? = null
         if (played.size >= 9) {
@@ -160,7 +173,8 @@ object Mind {
             hintsPer100 = round1(per100(sum(CogKey.HINT))),
             missesPer100 = round1(per100(sum(CogKey.MISS))),
             clearingShare = if (moves == 0L) 0.0 else sum(CogKey.CLEARS).toDouble() / moves,
-            growth = growth
+            growth = growth,
+            sessionChange = sessionChange
         )
     }
 
@@ -170,13 +184,10 @@ object Mind {
         if (r.games < NEEDED) return out
         r.bestWindow?.let {
             out += Finding(FindingId.WINDOW, it.from.toDouble(), ((it.from + 3) % 24).toDouble(), (it.index - 100).toDouble())
-            r.chronotype?.let { t -> out += Finding(FindingId.CHRONOTYPE, chronotype = t) }
+
         }
-        val s1 = r.sittings[0]; val s3 = r.sittings[2]; val s4 = r.sittings[3]
-        val laterGames = s3.games + s4.games
-        if (laterGames >= MIN_GROUP * 2 && s1.games >= MIN_GROUP) {
-            val later = (s3.index.toDouble() * s3.games + s4.index.toDouble() * s4.games) / laterGames
-            val drop = Math.round(s1.index - later).toInt()
+        if (r.sessionChange != null) {
+            val drop = r.sessionChange.second
             if (drop >= 6) out += Finding(FindingId.TIRED, drop.toDouble())
             else if (drop <= -6) out += Finding(FindingId.FRESH, (-drop).toDouble())
         }
@@ -195,7 +206,7 @@ object Mind {
         else if (r.planning >= 0.6) out += Finding(FindingId.PLANNER, Math.round(r.planning * 100).toDouble())
         if (r.dangerPer100 >= 25) out += Finding(FindingId.TIGHT, Math.round(r.dangerPer100).toDouble())
         else if (r.tightest >= 20) out += Finding(FindingId.CALM, r.tightest)
-        r.growth?.let { g -> if (Math.abs(g.percent) >= 5) out += Finding(FindingId.GROWTH, g.percent.toDouble(), g.first.toDouble(), g.latest.toDouble()) }
+
         val days = r.byWeekday.filter { it.games >= MIN_GROUP }
         if (days.size >= 4) {
             val top = days.reduce { a, b -> if (b.index > a.index) b else a }

@@ -1,3 +1,4 @@
+import { PerformancePanel } from './PerformancePanel';
 import { translate } from '../i18n';
 import type { Language, MessageKey } from '../i18n';
 import { findings, mindReport } from '../cognition';
@@ -51,6 +52,7 @@ export function MindPanel({ lang, history }: { lang: Language; history: readonly
       <div className="long-panel">
         <p className="modal-text">{t('mind.intro')}</p>
         <p className="modal-text">{t('mind.need', { n: NEEDED - report.games })}</p>
+        <PerformancePanel history={history} lang={lang} />
       </div>
     );
   }
@@ -88,6 +90,7 @@ export function MindPanel({ lang, history }: { lang: Language; history: readonly
         </>
       )}
 
+      <PerformancePanel history={history} lang={lang} />
       <h3 className="stats-subtitle">{t('mind.cards')}</h3>
       <dl className="stats-grid">
         {cards.map(([label, value]) => (
