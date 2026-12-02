@@ -91,7 +91,7 @@ export function isNewRecord(score: number, previousBest: number): boolean {
   return score > 0 && score > previousBest;
 }
 
-const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0;
+const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
 
 /** Validates untrusted stored data; malformed entries are dropped. */
 export function sanitizeHistory(raw: unknown): GameRecord[] {
@@ -108,7 +108,7 @@ export function sanitizeHistory(raw: unknown): GameRecord[] {
       isCount(maxLine) &&
       isCount(durationMs) &&
       isCount(r.score) &&
-      isCount(r.endedAt) &&
+      isCount(r.endedAt) && r.endedAt <= 253402300799999 &&
       isCount(r.moves) &&
       isCount(r.lines) &&
       isCount(r.balls) &&
@@ -150,6 +150,7 @@ export function expandHistory(raw: unknown): GameRecord[] {
   const objects: unknown[] = [];
   for (const row of raw) {
     if (!Array.isArray(row) || (row.length !== 9 && row.length !== 9 + COG_KEYS.length)) continue;
+    if ((row[5] !== 0 && row[5] !== 1) || typeof row[8] !== 'number' || !Number.isInteger(row[8]) || row[8] < 0 || row[8] >= MODE_IDS.length) continue;
     const o: Record<string, unknown> = {
       score: row[0], endedAt: row[1], moves: row[2], lines: row[3], balls: row[4], completed: row[5] === 1,
       maxLine: row[6], durationMs: row[7], mode: MODE_IDS[row[8] as number],

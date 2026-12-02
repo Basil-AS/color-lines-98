@@ -99,7 +99,7 @@ object Backups {
             val mode = if (o["mode"] == null) ModeId.CLASSIC else ModeId.fromId(o["mode"] as? String) ?: return@mapNotNull null
             fun i(name: String, optional: Boolean = false): Long? = if (o[name] == null && optional) 0L else num(o[name])
             val score = i("score") ?: return@mapNotNull null
-            val endedAt = i("endedAt") ?: return@mapNotNull null
+            val endedAt = i("endedAt")?.takeIf { it <= 253402300799999L } ?: return@mapNotNull null
             val moves = i("moves") ?: return@mapNotNull null
             val lines = i("lines") ?: return@mapNotNull null
             val balls = i("balls") ?: return@mapNotNull null
@@ -172,13 +172,13 @@ object Backups {
         val root = try { Json.parse(text) } catch (_: Json.ParseError) { return ParsedBackup.Error.NOT_JSON }
         val o = root as? Map<*, *> ?: return ParsedBackup.Error.NOT_BACKUP
         if (o["format"] != FORMAT) return ParsedBackup.Error.NOT_BACKUP
-        val version = (o["version"] as? Double) ?: return ParsedBackup.Error.NOT_BACKUP
+        val version = (o["version"] as? Double)?.takeIf { it >= 1 && it.isFinite() && it == Math.floor(it) } ?: return ParsedBackup.Error.NOT_BACKUP
         if (version > VERSION) return ParsedBackup.Error.NEWER
         val history = sanitizeHistory(o["history"])
         val app = o["app"] as? Map<*, *>
         return ParsedBackup.Ok(
             Backup(
-                exportedAt = num(o["exportedAt"]) ?: 0L,
+                exportedAt = num(o["exportedAt"])?.takeIf { it <= 253402300799999L } ?: 0L,
                 platform = (app?.get("platform") as? String)?.take(20) ?: "unknown",
                 appVersion = (app?.get("version") as? String)?.take(20) ?: "",
                 history = history,

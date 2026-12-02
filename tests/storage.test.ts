@@ -291,3 +291,11 @@ describe('display scale', () => {
     expect(loadTextScale()).toBe(100);
   });
 });
+
+
+it('rejects inherited object properties as themes', () => {
+  for (const value of ['constructor', '__proto__', 'toString']) {
+    store.setItem('colorlines_theme', value);
+    expect(loadTheme()).toBe('modern');
+  }
+});

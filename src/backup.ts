@@ -99,7 +99,7 @@ export function parseBackup(text: string): ParsedBackup {
   }
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return { ok: false, error: 'notBackup' };
   const r = raw as Record<string, unknown>;
-  if (r.format !== BACKUP_FORMAT || typeof r.version !== 'number') return { ok: false, error: 'notBackup' };
+  if (r.format !== BACKUP_FORMAT || typeof r.version !== 'number' || !Number.isInteger(r.version) || r.version < 1) return { ok: false, error: 'notBackup' };
   if (r.version > BACKUP_VERSION) return { ok: false, error: 'newer' };
   // Newest first whatever the order in the file.
   const history = sanitizeHistory(r.history).sort((a, b) => b.endedAt - a.endedAt);
@@ -111,7 +111,7 @@ export function parseBackup(text: string): ParsedBackup {
     backup: {
       format: BACKUP_FORMAT,
       version: BACKUP_VERSION,
-      exportedAt: typeof r.exportedAt === 'number' && Number.isFinite(r.exportedAt) ? r.exportedAt : 0,
+      exportedAt: typeof r.exportedAt === 'number' && Number.isSafeInteger(r.exportedAt) && r.exportedAt >= 0 && r.exportedAt <= 253402300799999 ? r.exportedAt : 0,
       app: { platform: typeof app.platform === 'string' ? app.platform.slice(0, 20) : 'unknown', version: typeof app.version === 'string' ? app.version.slice(0, 20) : '' },
       history,
       ledger,
@@ -185,8 +185,13 @@ export function mergeProgress(current: Progress, incoming: Progress, history: re
 
 /** What a backup file holds, for the confirmation dialog. */
 export function describeBackup(b: Backup): { games: number; first: number | null; last: number | null; exportedAt: number } {
-  const times = b.history.map((g) => g.endedAt);
-  return { games: Math.max(b.progress.totalGames, b.history.length), first: times.length ? Math.min(...times) : null, last: times.length ? Math.max(...times) : null, exportedAt: b.exportedAt };
+  let first: number | null = null;
+  let last: number | null = null;
+  for (const g of b.history) {
+    first = first === null ? g.endedAt : Math.min(first, g.endedAt);
+    last = last === null ? g.endedAt : Math.max(last, g.endedAt);
+  }
+  return { games: Math.max(b.progress.totalGames, b.history.length), first, last, exportedAt: b.exportedAt };
 }
 
 const csvCell = (v: string | number | boolean) => {

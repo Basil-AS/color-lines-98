@@ -583,11 +583,12 @@ fun ColorLinesApp(storage: GameStorage, soundManager: SoundManager, onSystemBars
 
     // The clock of a timed mode runs while the game is on screen and no dialog is open.
     val lifecycleOwner = LocalContext.current as? androidx.lifecycle.LifecycleOwner
-    LaunchedEffect(engine, dialog, pendingImport) {
-        while (engine.mode.timeLimitMs != null && dialog == Dialog.NONE && pendingImport == null) {
+    LaunchedEffect(engine, dialog, pendingImport, dosWindow, tut) {
+        while (engine.mode.timeLimitMs != null && dialog == Dialog.NONE && pendingImport == null && dosWindow == DosWindow.NONE && tut == null && !engine.isGameOver) {
             kotlinx.coroutines.delay(250)
             val visible = lifecycleOwner?.lifecycle?.currentState?.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) ?: true
-            if (!visible || engine.isGameOver) continue
+            if (engine.isGameOver) break
+            if (!visible) continue
             engine.addPlayTime(250)
             if ((Modes.remainingMs(engine) ?: 1L) <= 0L) {
                 engine.endGame()
