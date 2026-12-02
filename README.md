@@ -15,7 +15,8 @@ and a native Android app, sharing one rule set.
 
 ## Features
 
-- **Adaptive 4.0 interface:** a full-height board with one compact control panel in landscape, measured controls in portrait, and layouts that respect window size, safe areas and enlarged text. Secondary Android actions are in **Game**; all themes and the complete look studio remain available, including the original DOS and Windows98 artwork.
+- **Web display scale:** decrease or restore the automatically fitted board (60–100%) and enlarge interface text (100–150%) in Settings → Board; wide screens also have quick board-size buttons. Preferences stay on the device.
+- **Adaptive interface:** a full-height board with one compact control panel in landscape, measured controls in portrait, and layouts that respect window size, safe areas and enlarged text. Secondary Android actions are in **Game**; all themes and the complete look studio remain available, including the original DOS and Windows98 artwork.
 - **Rules:** 9×9 board, 7 colours, 3 new balls per turn, lines of 5 or more clear (horizontal, vertical, diagonal),
   clearing a line is a free turn, scoring `2L² − 20L + 60`, undo.
 - **Spawn preview:** small balls show on the board where the next balls will appear (can be switched off).

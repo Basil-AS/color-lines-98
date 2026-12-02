@@ -4,6 +4,13 @@ export type Language = 'en' | 'ru';
 export const LANGUAGES: readonly Language[] = ['en', 'ru'];
 
 const en = {
+  'scale.board': 'Board size',
+  'scale.text': 'Interface text size',
+  'scale.decrease': 'Decrease',
+  'scale.increase': 'Increase',
+  'scale.reset': 'Reset to 100%',
+  'scale.boardHint': '100% fits the available space. Reduce the board for more room; 100% restores the largest fitted board.',
+  'scale.textHint': 'Enlarge text up to 150%. The layout adapts; browser zoom remains available.',
   'perf.title': 'Performance by mode',
   'perf.note': 'Completed games only. Settings are recorded at the end of each game, not throughout it. Small groups and observed differences do not establish an effect of settings.',
   'perf.sample': 'Completed: {n} · abandoned: {a} · settings known: {k}',
@@ -619,6 +626,13 @@ const en = {
 type Dictionary = { readonly [K in keyof typeof en]: string };
 
 const ru: Dictionary = {
+  'scale.board': 'Масштаб поля',
+  'scale.text': 'Размер текста интерфейса',
+  'scale.decrease': 'Уменьшить',
+  'scale.increase': 'Увеличить',
+  'scale.reset': 'Сбросить до 100%',
+  'scale.boardHint': '100% — максимальный размер поля без выхода за доступную область. Уменьшите поле для свободного пространства; сброс вернёт исходный размер.',
+  'scale.textHint': 'Увеличьте текст до 150%. Интерфейс перестраивается; масштаб браузера также доступен.',
   'perf.title': 'Результативность по режимам',
   'perf.note': 'Только завершённые партии. Настройки фиксируются в конце партии, а не на каждом ходу. Малые выборки и наблюдаемые различия не доказывают влияние настроек.',
   'perf.sample': 'Завершено: {n} · прервано: {a} · настройки известны: {k}',

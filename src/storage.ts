@@ -1,3 +1,4 @@
+import { boardScaleOf, textScaleOf } from './scale';
 import { GameEngine } from './engine/gameengine';
 import { isModeId } from './engine/modes';
 import type { ModeId } from './engine/modes';
@@ -29,6 +30,8 @@ const HISTORY_KEY = 'colorlines_history';
 /** The compact form (arrays); the first form (objects) is still read and replaced on the next save. */
 const HISTORY_KEY_V2 = 'colorlines_history2';
 const HISTORY_CONTEXT_KEY = 'colorlines_history_context1';
+const BOARD_SCALE_KEY = 'colorlines_board_scale';
+const TEXT_SCALE_KEY = 'colorlines_text_scale';
 const LANG_KEY = 'colorlines_lang';
 const PROGRESS_KEY = 'colorlines_progress';
 const PREVIEW_KEY = 'colorlines_spawn_preview';
@@ -347,3 +350,9 @@ export function loadCustomTheme(): CustomTheme {
 export function saveCustomTheme(custom: CustomTheme): void {
   write(CUSTOM_KEY, JSON.stringify(custom));
 }
+
+/** Device-local accessibility preferences; independent of game history and theme. */
+export function loadBoardScale(): number { return boardScaleOf(read(BOARD_SCALE_KEY)); }
+export function saveBoardScale(scale: number): void { write(BOARD_SCALE_KEY, String(boardScaleOf(scale))); }
+export function loadTextScale(): number { return textScaleOf(read(TEXT_SCALE_KEY)); }
+export function saveTextScale(scale: number): void { write(TEXT_SCALE_KEY, String(textScaleOf(scale))); }

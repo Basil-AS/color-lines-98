@@ -1,4 +1,5 @@
 import { Dialog } from './Dialog';
+import { ScaleControls } from './ScaleControls';
 import { LANGUAGES, translate } from '../i18n';
 import type { MessageKey } from '../i18n';
 import type { Language } from '../i18n';
@@ -39,6 +40,10 @@ interface SettingsDialogProps {
   onCustom: (custom: CustomTheme) => void;
   onApplyShare: (share: LookShare) => void;
   onStrategyCoach?: () => void;
+  boardScale: number;
+  onBoardScale: (value: number) => void;
+  textScale: number;
+  onTextScale: (value: number) => void;
   onClose: () => void;
 }
 
@@ -125,6 +130,8 @@ export function SettingsDialog(props: SettingsDialogProps) {
 
       {tab === 'board' && (
         <div className="settings-section">
+          <div className="scale-setting"><strong>{t('scale.board')}</strong><ScaleControls lang={lang} kind="board" value={props.boardScale} onChange={props.onBoardScale} /><p className="settings-hint">{t('scale.boardHint')}</p></div>
+          <div className="scale-setting"><strong>{t('scale.text')}</strong><ScaleControls lang={lang} kind="text" value={props.textScale} onChange={props.onTextScale} /><p className="settings-hint">{t('scale.textHint')}</p></div>
           <LookControls lang={lang} theme={theme} overrides={props.looks} onChange={props.onLook} onReset={props.onResetLook} groups={BOARD_GROUPS} />
         </div>
       )}
