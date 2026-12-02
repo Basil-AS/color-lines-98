@@ -82,7 +82,7 @@ class GameStorage(private val context: Context) {
         get() = ModeId.fromId(prefs.getString(KEY_MODE, null)) ?: ModeId.CLASSIC
         set(value) = prefs.edit().putString(KEY_MODE, value.id).apply()
 
-    /** The permanent day ledger (the history keeps only the latest 1000 games); rebuilt from the history when missing. */
+    /** The permanent day ledger; rebuilt from the history when missing. */
     var ledger: io.github.basil_as.basillines.engine.Ledger
         get() {
             val raw = prefs.getString(KEY_LEDGER, null)
@@ -137,8 +137,8 @@ class GameStorage(private val context: Context) {
         set(value) = prefs.edit().putInt(KEY_BEST, value).apply()
 
     var history: List<GameRecord>
-        get() = GameStats.decodeHistory(prefs.getString(KEY_HISTORY, null))
-        set(value) = prefs.edit().putString(KEY_HISTORY, GameStats.encodeHistory(value)).apply()
+        get() = GameStats.attachContexts(GameStats.decodeHistory(prefs.getString(KEY_HISTORY, null)), prefs.getString(KEY_HISTORY_CONTEXT, null))
+        set(value) = prefs.edit().putString(KEY_HISTORY, GameStats.encodeHistory(value)).putString(KEY_HISTORY_CONTEXT, GameStats.encodeContexts(value)).apply()
 
     /** The profile; rebuilt from the history for installs that predate profiles. */
     var progress: Progress
@@ -190,6 +190,7 @@ class GameStorage(private val context: Context) {
         private const val KEY_MODE = "mode"
         private const val KEY_BEST = "best_score"
         private const val KEY_HISTORY = "history"
+        private const val KEY_HISTORY_CONTEXT = "history_context1"
         private const val KEY_GAME = "game"
         private const val KEY_PROGRESS = "progress"
         private const val KEY_PREVIEW = "spawn_preview"

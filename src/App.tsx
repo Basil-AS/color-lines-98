@@ -83,6 +83,7 @@ import {
 } from './storage';
 import type { LanguagePref, Theme } from './storage';
 import { applyLook } from './applyLook';
+import { encodeContext } from './playContext';
 import type { CustomTheme, Look, LookKey, LookShare, LookStore } from './appearance';
 import { addRecord, isNewRecord, recordFromEngine, summarize } from './stats';
 import type { GameRecord } from './stats';
@@ -301,12 +302,13 @@ export default function App() {
   // Counts active time between actions; long pauses (a forgotten tab) are capped.
   const trackTime = () => {
     const now = clock();
-    engine.noteAction(lastActionAt.current > 0 ? Math.min(now - lastActionAt.current, 60_000) : null);
+    engine.noteAction(lastActionAt.current > 0 ? Math.min(now - lastActionAt.current, 60_000) : null, MODES[engine.mode].timeLimitMs === null);
     lastActionAt.current = now;
   };
 
   const recordGame = (completed: boolean) => {
-    const record = withRecord(history, engine, completed)[0];
+    const context = encodeContext({ theme, shade, scheme, overrides: looks[theme], custom, spawnPreview, showNext, effects: effectsLevel, sound: soundEnabled, vibration, platform: 'web' });
+    const record = recordFromEngine(engine, completed, Date.now(), context);
     const nextHistory = addRecord(history, record);
     const applied = applyGame(progress, record);
     let nextProgress = applied.progress;
@@ -976,6 +978,7 @@ export default function App() {
     if (!timed || dialog !== null) return;
     let last = performance.now();
     const timer = window.setInterval(() => {
+      if (engine.isGameOver) { window.clearInterval(timer); return; }
       const now = performance.now();
       if (!document.hidden) engine.addPlayTime(now - last);
       last = now;

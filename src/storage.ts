@@ -9,7 +9,7 @@ import type { Ledger } from './ledger';
 import type { Progress } from './progress';
 import { isEffectsLevel } from './effects';
 import type { EffectsLevel } from './effects';
-import { compactHistory, expandHistory, sanitizeHistory } from './stats';
+import { attachHistoryContexts, historyContexts, compactHistory, expandHistory, sanitizeHistory } from './stats';
 import type { GameRecord } from './stats';
 
 import { parseColorScheme, parseTheme, schemeOfLegacyTheme } from './themes';
@@ -28,6 +28,7 @@ const GAME_KEY = 'colorlines_game';
 const HISTORY_KEY = 'colorlines_history';
 /** The compact form (arrays); the first form (objects) is still read and replaced on the next save. */
 const HISTORY_KEY_V2 = 'colorlines_history2';
+const HISTORY_CONTEXT_KEY = 'colorlines_history_context1';
 const LANG_KEY = 'colorlines_lang';
 const PROGRESS_KEY = 'colorlines_progress';
 const PREVIEW_KEY = 'colorlines_spawn_preview';
@@ -116,7 +117,9 @@ export function loadHistory(): GameRecord[] {
   if (raw === null) return [];
   try {
     const parsed: unknown = JSON.parse(raw);
-    return compact !== null ? expandHistory(parsed) : sanitizeHistory(parsed);
+    const history = compact !== null ? expandHistory(parsed) : sanitizeHistory(parsed);
+    try { return attachHistoryContexts(history, JSON.parse(read(HISTORY_CONTEXT_KEY) ?? 'null')); }
+    catch { return history; }
   } catch {
     return [];
   }
@@ -128,6 +131,7 @@ let historyWriteFailed = false;
 export function saveHistory(history: readonly GameRecord[]): void {
   historyWriteFailed = !write(HISTORY_KEY_V2, JSON.stringify(compactHistory(history)));
   if (!historyWriteFailed) {
+    historyWriteFailed = !write(HISTORY_CONTEXT_KEY, JSON.stringify(historyContexts(history)));
     try {
       localStorage.removeItem(HISTORY_KEY);
     } catch {
@@ -139,13 +143,14 @@ export function saveHistory(history: readonly GameRecord[]): void {
 /** How much room the game list takes in this browser, and whether the last save failed. */
 export function historyStorage(): { bytes: number; failed: boolean } {
   const raw = read(HISTORY_KEY_V2);
-  return { bytes: raw === null ? 0 : raw.length * 2, failed: historyWriteFailed };
+  return { bytes: ((raw?.length ?? 0) + (read(HISTORY_CONTEXT_KEY)?.length ?? 0)) * 2, failed: historyWriteFailed };
 }
 
 export function clearHistory(): void {
   try {
     localStorage.removeItem(HISTORY_KEY);
     localStorage.removeItem(HISTORY_KEY_V2);
+    localStorage.removeItem(HISTORY_CONTEXT_KEY);
   } catch {
     // See note above.
   }

@@ -7,7 +7,8 @@ import type { Progress } from './progress';
 import { isEffectsLevel } from './effects';
 import type { EffectsLevel } from './effects';
 import { localTime } from './engine/telemetry';
-import { sanitizeHistory } from './stats';
+import { gameKey, sanitizeHistory } from './stats';
+import { contextTheme, describeContext } from './playContext';
 import type { GameRecord } from './stats';
 import { isModeId } from './engine/modes';
 import type { ModeId } from './engine/modes';
@@ -121,8 +122,6 @@ export function parseBackup(text: string): ParsedBackup {
   };
 }
 
-const gameKey = (g: GameRecord) => `${g.endedAt}:${g.score}:${g.moves}:${g.mode}`;
-
 /** Adds the games of a backup to the current ones without duplicates; nothing already here is lost. */
 export function mergeHistories(current: readonly GameRecord[], incoming: readonly GameRecord[]): GameRecord[] {
   const seen = new Map<string, number>();
@@ -132,7 +131,10 @@ export function mergeHistories(current: readonly GameRecord[], incoming: readonl
     const at = seen.get(key);
     if (at !== undefined) {
       // The same game on both sides: keep the copy that carries the play data.
-      if (!out[at].cog && g.cog) out[at] = g;
+      const old = out[at];
+      const preferred = !old.cog && g.cog ? g : old;
+      const context = old.context ?? g.context;
+      out[at] = context ? { ...preferred, context } : preferred;
       continue;
     }
     seen.set(key, out.length);
@@ -199,6 +201,7 @@ export function historyToCsv(history: readonly GameRecord[]): string {
   const rows = [[
     'date', 'mode', 'score', 'moves', 'lines', 'balls', 'longest_line', 'play_seconds', 'completed',
     'local_hour', 'weekday', 'avg_decision_s', 'decision_spread_s', 'fast_moves', 'slow_moves', 'undos', 'hints', 'misses', 'clearing_moves', 'danger_moves', 'fewest_free_cells',
+    'theme_at_end', 'context_code', 'context_settings', 'timed_moves', 'total_decision_ms', 'longest_decision_ms', 'first_touch_ms', 'multi_clears', 'estimated_start',
   ]];
   for (const g of [...history].reverse()) {
     const c = g.cog;
@@ -208,7 +211,7 @@ export function historyToCsv(history: readonly GameRecord[]): string {
     const play: (string | number)[] = c
       ? [when.hour, when.weekday + 1, (mean / 1000).toFixed(2), (spread / 1000).toFixed(2), c.fast, c.slow, c.undo, c.hint, c.miss, c.clears, c.danger, c.minEmpty]
       : ['', '', '', '', '', '', '', '', '', '', '', ''];
-    rows.push([new Date(g.endedAt).toISOString(), g.mode, g.score, g.moves, g.lines, g.balls, g.maxLine, Math.round(g.durationMs / 1000), g.completed, ...play].map(csvCell));
+    rows.push([new Date(g.endedAt).toISOString(), g.mode, g.score, g.moves, g.lines, g.balls, g.maxLine, Math.round(g.durationMs / 1000), g.completed, ...play, contextTheme(g.context) ?? '', g.context ?? '', g.context ? describeContext(g.context) : '', c?.tm ?? '', c?.think ?? '', c?.thinkMax ?? '', c?.lat ?? '', c?.multi ?? '', g.durationMs > 0 ? new Date(Math.max(0, g.endedAt - g.durationMs)).toISOString() : ''].map(csvCell));
   }
   return rows.map((r) => r.join(',')).join('\n') + '\n';
 }

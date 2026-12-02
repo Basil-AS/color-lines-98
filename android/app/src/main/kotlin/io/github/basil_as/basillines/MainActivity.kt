@@ -307,7 +307,9 @@ fun ColorLinesApp(storage: GameStorage, soundManager: SoundManager, onSystemBars
     }
 
     fun record(completed: Boolean) {
-        val rec = GameStats.recordFrom(engine, completed, System.currentTimeMillis())
+        val contextCode = io.github.basil_as.basillines.engine.PlayContext.encode(theme.webId, night, scheme == DayNight.AUTO,
+            looks[theme.webId], custom, spawnPreview, showNext, effectsLevel.id, soundEnabled, vibration)
+        val rec = GameStats.recordFrom(engine, completed, System.currentTimeMillis(), context = contextCode)
         history = GameStats.addRecord(history, rec)
         storage.history = history
         ledger = io.github.basil_as.basillines.engine.Careers.addGame(ledger, rec)

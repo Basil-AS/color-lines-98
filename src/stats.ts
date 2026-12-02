@@ -1,3 +1,4 @@
+import { sanitizeContext } from './playContext';
 import type { GameEngine } from './engine/gameengine';
 import { isModeId, MODE_IDS } from './engine/modes';
 import type { ModeId } from './engine/modes';
@@ -23,6 +24,8 @@ export interface GameRecord {
   mode: ModeId;
   /** How it was played (decision times, hesitation, danger). Absent in games recorded by older versions. */
   cog?: Cognition;
+  /** Optional v1 settings snapshot at the end of the game; absent in historical records. */
+  context?: string;
 }
 
 export interface StatsSummary {
@@ -37,7 +40,7 @@ export interface StatsSummary {
   bestRecord: GameRecord | null;
 }
 
-export function recordFromEngine(engine: GameEngine, completed: boolean, now: number): GameRecord {
+export function recordFromEngine(engine: GameEngine, completed: boolean, now: number, context?: string): GameRecord {
   return {
     score: engine.score,
     endedAt: now,
@@ -49,6 +52,7 @@ export function recordFromEngine(engine: GameEngine, completed: boolean, now: nu
     durationMs: engine.playMs,
     mode: engine.mode,
     cog: engine.tel.snapshot(timeZoneCode(new Date(now))),
+    ...(context ? { context } : {}),
   };
 }
 
@@ -111,6 +115,7 @@ export function sanitizeHistory(raw: unknown): GameRecord[] {
       typeof r.completed === 'boolean'
     ) {
       const cog = sanitizeCognition(r.cog);
+      const context = sanitizeContext(r.context);
       out.push({
         score: r.score,
         endedAt: r.endedAt,
@@ -122,6 +127,7 @@ export function sanitizeHistory(raw: unknown): GameRecord[] {
         durationMs,
         mode,
         ...(cog ? { cog } : {}),
+        ...(context ? { context } : {}),
       });
     }
   }
@@ -152,4 +158,20 @@ export function expandHistory(raw: unknown): GameRecord[] {
     objects.push(o);
   }
   return sanitizeHistory(objects);
+}
+
+/** Keep extensions beside legacy compact rows so older clients can read every base game. */
+export const gameKey = (g: GameRecord): string => `${g.endedAt}:${g.score}:${g.moves}:${g.mode}`;
+export function historyContexts(history: readonly GameRecord[]): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const g of history) { const code = sanitizeContext(g.context); if (code) out[gameKey(g)] = code; }
+  return out;
+}
+export function attachHistoryContexts(history: GameRecord[], raw: unknown): GameRecord[] {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return history;
+  const contexts = raw as Record<string, unknown>;
+  return history.map((g) => {
+    const code = sanitizeContext(contexts[gameKey(g)]);
+    return code ? { ...g, context: code } : g;
+  });
 }
