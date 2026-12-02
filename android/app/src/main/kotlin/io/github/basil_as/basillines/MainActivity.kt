@@ -307,7 +307,9 @@ fun ColorLinesApp(storage: GameStorage, soundManager: SoundManager, onSystemBars
     }
 
     fun record(completed: Boolean) {
-        val rec = GameStats.recordFrom(engine, completed, System.currentTimeMillis())
+        val contextCode = io.github.basil_as.basillines.engine.PlayContext.encode(theme.webId, night, scheme == DayNight.AUTO,
+            looks[theme.webId], custom, spawnPreview, showNext, effectsLevel.id, soundEnabled, vibration)
+        val rec = GameStats.recordFrom(engine, completed, System.currentTimeMillis(), context = contextCode)
         history = GameStats.addRecord(history, rec)
         storage.history = history
         ledger = io.github.basil_as.basillines.engine.Careers.addGame(ledger, rec)
@@ -581,11 +583,12 @@ fun ColorLinesApp(storage: GameStorage, soundManager: SoundManager, onSystemBars
 
     // The clock of a timed mode runs while the game is on screen and no dialog is open.
     val lifecycleOwner = LocalContext.current as? androidx.lifecycle.LifecycleOwner
-    LaunchedEffect(engine, dialog, pendingImport) {
-        while (engine.mode.timeLimitMs != null && dialog == Dialog.NONE && pendingImport == null) {
+    LaunchedEffect(engine, dialog, pendingImport, dosWindow, tut) {
+        while (engine.mode.timeLimitMs != null && dialog == Dialog.NONE && pendingImport == null && dosWindow == DosWindow.NONE && tut == null && !engine.isGameOver) {
             kotlinx.coroutines.delay(250)
             val visible = lifecycleOwner?.lifecycle?.currentState?.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) ?: true
-            if (!visible || engine.isGameOver) continue
+            if (engine.isGameOver) break
+            if (!visible) continue
             engine.addPlayTime(250)
             if ((Modes.remainingMs(engine) ?: 1L) <= 0L) {
                 engine.endGame()

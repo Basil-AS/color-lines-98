@@ -120,3 +120,13 @@ describe('sanitizeHistory', () => {
     expect(expandHistory([[1, 2, 3]])).toEqual([]);
   });
 });
+
+
+describe('malformed compact history', () => {
+  it('does not silently reinterpret invalid mode or completion values', () => {
+    expect(expandHistory([[10, 123, 1, 0, 0, 1, 0, 0, 99], [10, 123, 1, 0, 0, 2, 0, 0, 0]])).toEqual([]);
+  });
+  it('drops timestamps outside the interoperable calendar range', () => {
+    expect(expandHistory([[10, 9007199254740991, 1, 0, 0, 1, 0, 0, 0]])).toEqual([]);
+  });
+});

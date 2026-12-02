@@ -59,6 +59,7 @@ export interface MindReport {
   clearingShare: number;
   /** Average score of the first and the latest 50 games with play data, and the change in percent. */
   growth: { first: number; latest: number; percent: number } | null;
+  sessionChange: { sessions: number; points: number } | null;
 }
 
 interface Played {
@@ -74,7 +75,7 @@ const bucket = (xs: readonly number[]): Bucket => ({ games: xs.length, index: Ma
 /** Mean score of each mode over the games worth judging. */
 function modeMeans(games: readonly GameRecord[]): Record<ModeId, number> {
   const out = {} as Record<ModeId, number>;
-  for (const m of MODE_IDS) out[m] = avg(games.filter((g) => g.mode === m && g.moves >= MIN_MOVES).map((g) => g.score));
+  for (const m of MODE_IDS) out[m] = avg(games.filter((g) => g.mode === m && g.completed && g.moves >= MIN_MOVES).map((g) => g.score));
   return out;
 }
 
@@ -89,7 +90,7 @@ export function mindReport(history: readonly GameRecord[]): MindReport {
   const means = modeMeans(history);
   const played: Played[] = [];
   for (const r of history) {
-    if (!r.cog || r.cog.tm === 0 || r.moves < MIN_MOVES) continue;
+    if (!r.completed || !r.cog || r.cog.tm === 0 || r.moves < MIN_MOVES) continue;
     const mean = means[r.mode];
     played.push({ r, rel: mean > 0 ? (100 * r.score) / mean : 100, start: r.endedAt - r.durationMs, decisionMs: r.cog.think / r.cog.tm });
   }
@@ -141,13 +142,27 @@ export function mindReport(history: readonly GameRecord[]): MindReport {
   const groups: number[][] = [[], [], [], []];
   let position = 0;
   let lastEnd = -Infinity;
+  let session: GameRecord[] = [];
+  const changes: number[] = [];
+  const finishSession = () => {
+    const first = session[0];
+    const base = first ? relOf.get(first) : undefined;
+    if (base === undefined) return;
+    const later = session.slice(2).filter((g) => g.mode === first.mode && relOf.has(g)).map((g) => relOf.get(g)!);
+    if (later.length) changes.push(base - avg(later));
+  };
   for (const g of chrono) {
     const start = g.endedAt - g.durationMs;
-    position = start - lastEnd > SESSION_GAP_MS ? 1 : position + 1;
+    if (start - lastEnd > SESSION_GAP_MS) { finishSession(); session = []; position = 1; }
+    else position++;
+    session.push(g);
     lastEnd = g.endedAt;
     const rel = relOf.get(g);
     if (rel !== undefined) groups[Math.min(position, 4) - 1].push(rel);
   }
+
+  finishSession();
+  const sessionChange = changes.length >= 6 ? { sessions: changes.length, points: Math.round(avg(changes)) } : null;
 
   let tempo: MindReport['tempo'] = null;
   if (played.length >= 9) {
@@ -192,6 +207,7 @@ export function mindReport(history: readonly GameRecord[]): MindReport {
     missesPer100: Math.round(per100(sum((c) => c.miss)) * 10) / 10,
     clearingShare: moves === 0 ? 0 : sum((c) => c.clears) / moves,
     growth,
+    sessionChange,
   };
 }
 
@@ -224,12 +240,10 @@ export function findings(r: MindReport): Finding[] {
   if (r.games < 8) return out;
   if (r.bestWindow) {
     out.push({ id: 'window', params: { from: r.bestWindow.from, to: (r.bestWindow.from + 3) % 24, index: r.bestWindow.index - 100 } });
-    if (r.chronotype) out.push({ id: 'chronotype', params: { type: r.chronotype } });
+
   }
-  const [s1, , s3, s4] = r.sittings;
-  const later = s3.games + s4.games >= MIN_GROUP * 2 ? (s3.index * s3.games + s4.index * s4.games) / (s3.games + s4.games) : null;
-  if (later !== null && s1.games >= MIN_GROUP) {
-    const drop = Math.round(s1.index - later);
+  if (r.sessionChange) {
+    const drop = r.sessionChange.points;
     if (drop >= 6) out.push({ id: 'tired', params: { percent: drop } });
     else if (drop <= -6) out.push({ id: 'fresh', params: { percent: -drop } });
   }
@@ -248,7 +262,7 @@ export function findings(r: MindReport): Finding[] {
   else if (r.planning >= 0.6) out.push({ id: 'planner', params: { percent: Math.round(r.planning * 100) } });
   if (r.dangerPer100 >= 25) out.push({ id: 'tight', params: { percent: Math.round(r.dangerPer100) } });
   else if (r.tightest >= 20) out.push({ id: 'calm', params: { cells: r.tightest } });
-  if (r.growth && Math.abs(r.growth.percent) >= 5) out.push({ id: 'growth', params: { percent: r.growth.percent, first: r.growth.first, latest: r.growth.latest } });
+
   const days = r.byWeekday.filter((d) => d.games >= MIN_GROUP);
   if (days.length >= 4) {
     const top = days.reduce((a, b) => (b.index > a.index ? b : a));

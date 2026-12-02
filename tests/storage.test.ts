@@ -7,6 +7,8 @@ import {
   clearHistory,
   clearProgress,
   loadBestScore,
+  loadBoardScale,
+  loadTextScale,
   loadGame,
   loadHistory,
   loadHall,
@@ -21,6 +23,8 @@ import {
   loadColorScheme,
   saveColorScheme,
   saveBestScore,
+  saveBoardScale,
+  saveTextScale,
   saveGame,
   saveHistory,
   saveHall,
@@ -266,4 +270,32 @@ describe('a corrupt ledger', () => {
     expect(loadLedger()).toEqual({});
     expect(localStorage.getItem('colorlines_ledger_corrupt')).toBe('{broken');
   });
+});
+
+
+describe('display scale', () => {
+  it('defaults to fit and respects bounds, persistence and invalid data', () => {
+    expect(loadBoardScale()).toBe(100);
+    expect(loadTextScale()).toBe(100);
+    saveBoardScale(80);
+    saveTextScale(140);
+    expect(loadBoardScale()).toBe(80);
+    expect(loadTextScale()).toBe(140);
+    saveBoardScale(10);
+    saveTextScale(300);
+    expect(loadBoardScale()).toBe(60);
+    expect(loadTextScale()).toBe(150);
+    store.setItem('colorlines_board_scale', 'bad');
+    expect(loadBoardScale()).toBe(100);
+    store.setItem('colorlines_text_scale', 'NaN');
+    expect(loadTextScale()).toBe(100);
+  });
+});
+
+
+it('rejects inherited object properties as themes', () => {
+  for (const value of ['constructor', '__proto__', 'toString']) {
+    store.setItem('colorlines_theme', value);
+    expect(loadTheme()).toBe('modern');
+  }
 });

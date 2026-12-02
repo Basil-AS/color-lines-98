@@ -513,7 +513,7 @@ body {
   border-radius: 12px;
   border: 2px solid var(--board-bg);
   aspect-ratio: 1 / 1;
-  width: min(100%, 520px, calc(100dvh - var(--chrome)));
+  width: calc(min(100%, 520px, calc(100dvh - var(--chrome))) * var(--board-scale, 1));
   min-width: 0;
   touch-action: manipulation;
 }
@@ -1347,7 +1347,7 @@ input[role='switch']:focus-visible {
   }
 
   .board-grid {
-    width: 100%;
+    width: calc(100% * var(--board-scale, 1));
   }
 
   .footer-row {
@@ -1377,7 +1377,8 @@ input[role='switch']:focus-visible {
 
 .dos-screen {
   position: relative;
-  width: 100%;
+  width: calc(100% * var(--board-scale, 1));
+  margin-inline: auto;
   aspect-ratio: 4 / 3;
   background: #000000;
 }
@@ -3939,7 +3940,7 @@ body[data-grid='thin'][data-cells='rounded'] .board-cell { border-radius: 4px; }
 }
 
 .adaptive-game .board-grid {
-  width: min(100%, max(0px, calc(100dvh - var(--safe-block) - var(--support-block, 240px) - var(--frame-block, 2px))));
+  width: calc(min(100%, max(0px, calc(100dvh - var(--safe-block) - var(--support-block, 240px) - var(--frame-block, 2px)))) * var(--board-scale, 1));
   max-width: none;
 }
 
@@ -3991,7 +3992,7 @@ body[data-grid='thin'][data-cells='rounded'] .board-cell { border-radius: 4px; }
   }
 
   .adaptive-game .board-grid {
-    width: 100%;
+    width: calc(100% * var(--board-scale, 1));
   }
 
   .adaptive-game .hud-header {
@@ -4143,7 +4144,7 @@ body[data-grid='thin'][data-cells='rounded'] .board-cell { border-radius: 4px; }
   }
 
   .app-container:is(.theme-lines98, .theme-lines98plus) .board-grid {
-    width: 100%;
+    width: calc(100% * var(--board-scale, 1));
   }
 
   .app-container:is(.theme-lines98, .theme-lines98plus) .mode-strip {
@@ -4360,4 +4361,20 @@ body[data-grid='thin'][data-cells='rounded'] .board-cell { border-radius: 4px; }
   .adaptive-game .control-label {
     text-align: center;
   }
+}
+
+
+/* The fit calculation still owns the maximum size. Scaling changes real layout,
+   including the DOS hit targets, rather than transforming a visual layer. */
+.scale-setting { display: grid; gap: 8px; padding-block: 8px; }
+.scale-setting .settings-hint { margin: 0; }
+.scale-controls { display: inline-flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+.scale-controls .ctrl-btn { min-height: 44px; min-width: 44px; font-size: 1rem; line-height: 1.15; padding: 6px; font-variant-numeric: tabular-nums; }
+.scale-controls .scale-value { min-width: 68px; }
+.quick-scale { display: none; }
+@media (min-width: 960px) and (min-height: 600px) {
+  .quick-scale { display: block; }
+  .footer-tools .scale-controls { flex-wrap: nowrap; }
+  .footer-tools .scale-controls .ctrl-btn { min-width: 36px; min-height: 36px; padding: 4px; font-size: 0.875rem; }
+  .footer-tools .scale-controls .scale-value { min-width: 56px; }
 }

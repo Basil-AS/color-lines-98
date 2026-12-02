@@ -1,5 +1,5 @@
 import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
-import type { KeyboardEvent } from 'react';
+import type { CSSProperties, KeyboardEvent } from 'react';
 import confetti from 'canvas-confetti';
 import {
   BarChart3,
@@ -44,6 +44,8 @@ import {
   clearHistory,
   clearProgress,
   loadBestScore,
+  loadBoardScale,
+  loadTextScale,
   loadGame,
   loadHistory,
   loadLedger,
@@ -64,6 +66,8 @@ import {
   loadLooks,
   loadCustomTheme,
   saveBestScore,
+  saveBoardScale,
+  saveTextScale,
   saveGame,
   saveHistory,
   saveGoalsDone,
@@ -83,6 +87,9 @@ import {
 } from './storage';
 import type { LanguagePref, Theme } from './storage';
 import { applyLook } from './applyLook';
+import { ScaleControls } from './components/ScaleControls';
+import { boardScaleOf, textScaleOf } from './scale';
+import { encodeContext } from './playContext';
 import type { CustomTheme, Look, LookKey, LookShare, LookStore } from './appearance';
 import { addRecord, isNewRecord, recordFromEngine, summarize } from './stats';
 import type { GameRecord } from './stats';
@@ -218,6 +225,15 @@ export default function App() {
   const [newGameMode, setNewGameMode] = useState<ModeId | null>(null);
   const [version, setVersion] = useState(0); // Bumped after every engine mutation to re-render
   const [theme, setTheme] = useState<Theme>(loadTheme);
+  const [boardScale, setBoardScale] = useState(loadBoardScale);
+  const [textScale, setTextScale] = useState(loadTextScale);
+  const changeBoardScale = (value: number) => { const next = boardScaleOf(value); setBoardScale(next); saveBoardScale(next); };
+  const changeTextScale = (value: number) => { const next = textScaleOf(value); setTextScale(next); saveTextScale(next); };
+  const scaleStyle = { '--board-scale': boardScale / 100 } as CSSProperties;
+  useLayoutEffect(() => {
+    document.documentElement.style.setProperty('--ui-text-scale', String(textScale / 100));
+    return () => { document.documentElement.style.removeProperty('--ui-text-scale'); };
+  }, [textScale]);
   const [scheme, setScheme] = useState<ColorScheme>(loadColorScheme);
   const systemDark = useSystemDark();
   const shade = resolveShade(scheme, systemDark);
@@ -301,12 +317,13 @@ export default function App() {
   // Counts active time between actions; long pauses (a forgotten tab) are capped.
   const trackTime = () => {
     const now = clock();
-    engine.noteAction(lastActionAt.current > 0 ? Math.min(now - lastActionAt.current, 60_000) : null);
+    engine.noteAction(lastActionAt.current > 0 ? Math.min(now - lastActionAt.current, 60_000) : null, MODES[engine.mode].timeLimitMs === null);
     lastActionAt.current = now;
   };
 
   const recordGame = (completed: boolean) => {
-    const record = withRecord(history, engine, completed)[0];
+    const context = encodeContext({ theme, shade, scheme, overrides: looks[theme], custom, spawnPreview, showNext, effects: effectsLevel, sound: soundEnabled, vibration, platform: 'web' });
+    const record = recordFromEngine(engine, completed, Date.now(), context);
     const nextHistory = addRecord(history, record);
     const applied = applyGame(progress, record);
     let nextProgress = applied.progress;
@@ -928,7 +945,7 @@ export default function App() {
     support.forEach((node) => observer.observe(node));
     measure();
     return () => observer.disconnect();
-  }, [dos, theme, tut, coach]);
+  }, [dos, theme, tut, coach, textScale]);
 
   // The living board: effects are drawn over the board element of every look except the 1992 picture.
   const themeRef = useRef(theme);
@@ -970,25 +987,38 @@ export default function App() {
     fxRef.current?.setDanger(!engine.isGameOver && engine.board.getEmptyCells().length <= 10);
   }, [version, engine]);
 
+  // Do not attribute time spent in dialogs or another tab to the next decision.
+  useEffect(() => {
+    lastActionAt.current = 0;
+    const reset = () => { lastActionAt.current = 0; };
+    document.addEventListener('visibilitychange', reset);
+    return () => document.removeEventListener('visibilitychange', reset);
+  }, [dialog, dosWindow]);
+
+  // The timer keeps its interval, but finishes using the latest render's history and settings.
+  const finishTimedGame = useRef(finishGame);
+  useLayoutEffect(() => { finishTimedGame.current = finishGame; });
   // Blitz: count the active time down while the game is visible and no window is open.
   const timed = MODES[engine.mode].timeLimitMs !== null && !engine.isGameOver;
   useEffect(() => {
-    if (!timed || dialog !== null) return;
+    if (!timed || dialog !== null || (dos && dosWindow !== 'none') || practiceActive) return;
     let last = performance.now();
+    const resetClock = () => { last = performance.now(); };
+    document.addEventListener('visibilitychange', resetClock);
     const timer = window.setInterval(() => {
+      if (engine.isGameOver) { window.clearInterval(timer); return; }
       const now = performance.now();
       if (!document.hidden) engine.addPlayTime(now - last);
       last = now;
       if (remainingMs(engine.mode, engine) === 0) {
         window.clearInterval(timer);
         engine.endGame();
-        finishGame();
+        finishTimedGame.current();
       }
       commit();
     }, 250);
-    return () => window.clearInterval(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [timed, dialog, engine]);
+    return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', resetClock); };
+  }, [timed, dialog, engine, dos, dosWindow, practiceActive, commit]);
 
   // A new day brings new goals.
   useEffect(() => {
@@ -1253,6 +1283,10 @@ export default function App() {
           onCustom={changeCustom}
           onApplyShare={applyShare}
           onStrategyCoach={startStrategyCoach}
+          boardScale={boardScale}
+          onBoardScale={changeBoardScale}
+          textScale={textScale}
+          onTextScale={changeTextScale}
           langPref={langPref}
           onLangPref={changeLanguage}
           soundEnabled={soundEnabled}
@@ -1273,6 +1307,7 @@ export default function App() {
     <footer className="footer-row">
       <span className="footer-credit">{t('app.tagline')}</span>
       <div className="footer-tools">
+        <div className="quick-scale"><ScaleControls lang={lang} kind="board" value={boardScale} onChange={changeBoardScale} /></div>
         {installButton}
         <a
           href={LATEST_APK_URL}
@@ -1456,7 +1491,7 @@ export default function App() {
 
   if (dos) {
     return (
-      <div className={`app-container ${themeClasses(theme, shade)} has-side`}>
+      <div className={`app-container ${themeClasses(theme, shade)} has-side`} style={scaleStyle}>
         {tutorialBanner ?? coachBanner}
         {dosView}
         {sidePanel}
@@ -1466,7 +1501,7 @@ export default function App() {
   }
 
   return (
-    <div className={`app-container ${themeClasses(theme, shade)} has-side${sprites ? '' : ' adaptive-game'}`}>
+    <div className={`app-container ${themeClasses(theme, shade)} has-side${sprites ? '' : ' adaptive-game'}`} style={scaleStyle}>
       <div className="game-window">
         <div className="sr-only" role="status" aria-live="polite">
           {announcement}

@@ -153,3 +153,10 @@ describe('play data in backups', () => {
     expect(mergeHistories([rich], [plain])[0].cog).toBeDefined();
   });
 });
+
+
+it('rejects nonpositive and fractional backup schema versions', () => {
+  for (const version of [0, -1, 1.5]) {
+    expect(parseBackup(JSON.stringify({ format: 'color-lines-backup', version }))).toEqual({ ok: false, error: 'notBackup' });
+  }
+});

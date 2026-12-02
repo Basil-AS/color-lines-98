@@ -15,6 +15,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -243,6 +245,7 @@ fun MindTab(history: List<GameRecord>) {
     val list = androidx.compose.runtime.remember(report) { Mind.findings(report) }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Muted(stringResource(R.string.mind_intro))
+        PerformanceSection(history)
         if (report.games < Mind.NEEDED) {
             Text(stringResource(R.string.mind_need, (Mind.NEEDED - report.games).toString()))
             return@Column
@@ -290,5 +293,46 @@ fun MindTab(history: List<GameRecord>) {
 
         Subtitle(stringResource(R.string.mind_phases))
         BarChart(listOf(report.phases.early, report.phases.mid, report.phases.late), listOf("1–20", "21–60", "61+"), stringResource(R.string.mind_phases))
+    }
+}
+
+@Composable
+private fun PerformanceSection(history: List<GameRecord>) {
+    val reports = androidx.compose.runtime.remember(history) { io.github.basil_as.basillines.engine.Performance.report(history) }
+    fun fmt(v: Double?, digits: Int = 1): String = if (v == null) "—" else NumberFormat.getNumberInstance().apply { maximumFractionDigits = digits }.format(v)
+    Subtitle(stringResource(R.string.perf_title))
+    Muted(stringResource(R.string.perf_note))
+    for (p in reports) {
+        val modeName = when (p.mode) {
+            io.github.basil_as.basillines.engine.ModeId.CLASSIC -> R.string.mode_classic
+            io.github.basil_as.basillines.engine.ModeId.EASY -> R.string.mode_easy
+            io.github.basil_as.basillines.engine.ModeId.BLITZ -> R.string.mode_blitz
+            io.github.basil_as.basillines.engine.ModeId.DAILY -> R.string.mode_daily
+        }
+        Subtitle(stringResource(modeName))
+        Muted(stringResource(R.string.perf_sample, p.all.games.toString(), p.abandoned.toString(), p.known.toString()))
+        if (p.all.games > 0) {
+            KeyValue(stringResource(R.string.perf_median), fmt(p.all.median))
+            KeyValue(stringResource(R.string.perf_range), fmt(p.all.q1) + "–" + fmt(p.all.q3))
+            KeyValue(stringResource(R.string.perf_best), num(p.all.best))
+            KeyValue(stringResource(R.string.perf_efficiency), fmt(p.all.pointsPerMove, 2))
+            KeyValue(stringResource(R.string.perf_minute), fmt(p.all.pointsPerMinute))
+            KeyValue(stringResource(R.string.perf_coverage), if (p.all.timedCoverage == null) "—" else fmt(p.all.timedCoverage) + "%")
+        }
+        p.recent?.let { Muted(stringResource(R.string.perf_recent, it.n.toString()) + ": " + fmt(it.previous) + " → " + fmt(it.latest)) }
+        if (p.known == 0) Muted(stringResource(R.string.perf_unknown))
+        else {
+            Subtitle(stringResource(R.string.perf_themes))
+            for (g in p.themes) {
+                val summary = stringResource(R.string.perf_group, g.games.toString(), fmt(g.median), fmt(g.q1) + "–" + fmt(g.q3), fmt(g.pointsPerMove, 2))
+                Muted(g.key + " · " + summary + if (g.games < 10) " · " + stringResource(R.string.perf_small) else "")
+            }
+            var expanded by androidx.compose.runtime.remember(p.mode) { androidx.compose.runtime.mutableStateOf(false) }
+            OutlinedButton(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.perf_configurations)) }
+            if (expanded) for (g in p.configurations) {
+                val summary = stringResource(R.string.perf_group, g.games.toString(), fmt(g.median), fmt(g.q1) + "–" + fmt(g.q3), fmt(g.pointsPerMove, 2))
+                Muted(io.github.basil_as.basillines.engine.PlayContext.theme(g.key).orEmpty() + " · " + io.github.basil_as.basillines.engine.PlayContext.describe(g.key) + " · " + summary + if (g.games < 10) " · " + stringResource(R.string.perf_small) else "")
+            }
+        }
     }
 }

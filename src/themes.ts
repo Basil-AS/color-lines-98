@@ -39,13 +39,11 @@ const LEGACY_THEMES: Record<string, Theme> = {
 export function knownTheme(raw: unknown): Theme | null {
   if (typeof raw !== 'string') return null;
   if ((THEMES as readonly string[]).includes(raw)) return raw as Theme;
-  return LEGACY_THEMES[raw] ?? null;
+  return Object.prototype.hasOwnProperty.call(LEGACY_THEMES, raw) ? LEGACY_THEMES[raw] : null;
 }
 
 export function parseTheme(raw: string | null): Theme {
-  if (raw === null) return DEFAULT_THEME;
-  if ((THEMES as readonly string[]).includes(raw)) return raw as Theme;
-  return LEGACY_THEMES[raw] ?? DEFAULT_THEME;
+  return knownTheme(raw) ?? DEFAULT_THEME;
 }
 
 /** How a theme sounds: recorded samples (Lines 98), PC-speaker beeps (DOS) or soft synthesis (modern). */
