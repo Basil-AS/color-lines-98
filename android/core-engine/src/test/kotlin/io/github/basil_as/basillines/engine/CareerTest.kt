@@ -64,6 +64,7 @@ class CareerTest {
         assertEquals(2.5, Careers.ladder(2.4, 1.0).next, 0.0)
         val far = Careers.ladder(3_000_000.0, 1000.0)
         assertTrue(far.next > 3_000_000 && far.fraction in 0.0..1.0)
+        assertTrue(Careers.ladder(Double.POSITIVE_INFINITY, 1.0).next.isFinite())
         val tracks = Careers.milestones(Careers.Totals(120, 100, 40_000, 300, 1, 7_200_000, 12))
         assertEquals(2.0, tracks.first { it.first == Careers.Track.HOURS }.second, 0.0)
         assertEquals(250.0, tracks.first { it.first == Careers.Track.GAMES }.third.next, 0.0)

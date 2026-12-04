@@ -1,6 +1,7 @@
 import { dayKey } from './progress';
 import type { Ledger } from './ledger';
 import type { GameRecord } from './stats';
+import { DATA_MAX_ITEMS, DATA_MAX_LONG_COUNT } from './dataLimits';
 
 /** Long-term analysis built on the permanent ledger: careers, streaks, seasons, endless milestones, records. */
 
@@ -168,17 +169,32 @@ export interface Ladder {
 
 /** 1, 2.5, 5, 10, 25, 50, 100 ... scaled by `unit`: there is always a next step, however long you play. */
 export function ladder(value: number, unit: number): Ladder {
-  const steps = [1, 2.5, 5];
-  let reached = 0;
-  let previous = 0;
-  for (let scale = 1; ; scale *= 10) {
-    for (const s of steps) {
-      const target = Math.round(s * scale * unit * 1000) / 1000;
-      if (value < target) return { reached, previous, next: target, fraction: (value - previous) / (target - previous) };
-      previous = target;
-      reached++;
-    }
+  const safeUnit = Number.isFinite(unit) && unit > 0 ? unit : 1;
+  const safeValue = Number.isFinite(value) ? Math.min(DATA_MAX_ITEMS * DATA_MAX_LONG_COUNT, Math.max(0, value)) : DATA_MAX_ITEMS * DATA_MAX_LONG_COUNT;
+  if (safeValue < safeUnit) return { reached: 0, previous: 0, next: safeUnit, fraction: safeValue / safeUnit };
+
+  const normalized = safeValue / safeUnit;
+  const decade = Math.max(0, Math.floor(Math.log10(normalized)));
+  const scale = 10 ** decade;
+  const ratio = normalized / scale;
+  const roundTarget = (step: number, at: number) => Math.round(step * at * safeUnit * 1000) / 1000;
+  let reached = decade * 3;
+  let previous: number;
+  let next: number;
+  if (ratio < 2.5) {
+    reached += 1;
+    previous = roundTarget(1, scale);
+    next = roundTarget(2.5, scale);
+  } else if (ratio < 5) {
+    reached += 2;
+    previous = roundTarget(2.5, scale);
+    next = roundTarget(5, scale);
+  } else {
+    reached += 3;
+    previous = roundTarget(5, scale);
+    next = roundTarget(1, scale * 10);
   }
+  return { reached, previous, next, fraction: (safeValue - previous) / (next - previous) };
 }
 
 export type MilestoneId = 'games' | 'score' | 'lines' | 'hours' | 'days';
@@ -205,7 +221,7 @@ export interface HeatCell {
 
 /** Weeks as columns, Monday first, ending with the week of `now`; days after today are null. */
 export function heatmap(ledger: Ledger, now: number, weeks: number): (HeatCell | null)[][] {
-  const max = Math.max(1, ...Object.values(ledger).map((d) => d.games));
+  const max = Object.values(ledger).reduce((highest, day) => Math.max(highest, day.games), 1);
   const today = new Date(now);
   today.setHours(12, 0, 0, 0);
   const mondayOffset = (today.getDay() + 6) % 7;

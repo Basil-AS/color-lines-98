@@ -2,6 +2,13 @@ import { MODE_IDS } from './engine/modes';
 import type { ModeId } from './engine/modes';
 import type { GoalBonus } from './goals';
 import type { GameRecord } from './stats';
+import {
+  DATA_MAX_XP,
+  addDataCount,
+  addDataMillis,
+  isDataCount,
+  isDataMillis,
+} from './dataLimits';
 
 const zeroByMode = (): Record<ModeId, number> => ({ classic: 0, easy: 0, blitz: 0, daily: 0 });
 
@@ -68,7 +75,8 @@ export const LEVEL_TITLES = [
 export type LevelTitle = (typeof LEVEL_TITLES)[number];
 
 export function xpOf(p: Progress): number {
-  return p.totalScore + p.totalLines * 5 + p.totalGames * 10 + p.bonusXp;
+  const xp = p.totalScore + p.totalLines * 5 + p.totalGames * 10 + p.bonusXp;
+  return Math.min(DATA_MAX_XP, Math.max(0, Number.isFinite(xp) ? xp : DATA_MAX_XP));
 }
 
 /** Experience needed to reach level n (level 1 needs none). */
@@ -87,11 +95,15 @@ export interface LevelInfo {
 }
 
 export function levelInfo(xp: number): LevelInfo {
-  let level = 1;
-  while (levelThreshold(level + 1) <= xp) level++;
-  const into = xp - levelThreshold(level);
+  const safeXp = xp === Number.POSITIVE_INFINITY
+    ? DATA_MAX_XP
+    : Number.isFinite(xp)
+      ? Math.min(DATA_MAX_XP, Math.max(0, Math.floor(xp)))
+      : 0;
+  const level = Math.max(1, Math.floor((1 + Math.sqrt(1 + safeXp / 12.5)) / 2));
+  const into = safeXp - levelThreshold(level);
   const needed = levelThreshold(level + 1) - levelThreshold(level);
-  return { level, xp, into, needed, fraction: into / needed };
+  return { level, xp: safeXp, into, needed, fraction: into / needed };
 }
 
 const TITLE_FROM_LEVEL = [1, 3, 5, 7, 10, 15, 20];
@@ -194,13 +206,13 @@ export function applyGame(before: Progress, record: GameRecord): AppliedGame {
     : [...before.days, dayKey(record.endedAt)].sort().slice(-DAYS_LIMIT);
 
   const progress: Progress = {
-    totalGames: before.totalGames + 1,
-    completedGames: before.completedGames + (record.completed ? 1 : 0),
-    totalScore: before.totalScore + record.score,
-    totalLines: before.totalLines + record.lines,
-    totalBalls: before.totalBalls + record.balls,
-    totalMoves: before.totalMoves + record.moves,
-    totalPlayMs: before.totalPlayMs + record.durationMs,
+    totalGames: addDataCount(before.totalGames, 1),
+    completedGames: addDataCount(before.completedGames, record.completed ? 1 : 0),
+    totalScore: addDataCount(before.totalScore, record.score),
+    totalLines: addDataCount(before.totalLines, record.lines),
+    totalBalls: addDataCount(before.totalBalls, record.balls),
+    totalMoves: addDataCount(before.totalMoves, record.moves),
+    totalPlayMs: addDataMillis(before.totalPlayMs, record.durationMs),
     bestScore: Math.max(before.bestScore, record.score),
     bestLine: Math.max(before.bestLine, record.maxLine),
     mostLinesInGame: Math.max(before.mostLinesInGame, record.lines),
@@ -213,7 +225,7 @@ export function applyGame(before: Progress, record: GameRecord): AppliedGame {
     bestByMode: { ...before.bestByMode },
   };
   const mode = record.mode ?? 'classic';
-  progress.gamesByMode[mode]++;
+  progress.gamesByMode[mode] = addDataCount(progress.gamesByMode[mode], 1);
   progress.bestByMode[mode] = Math.max(progress.bestByMode[mode], record.score);
 
   return awardAchievements(progress, record);
@@ -238,7 +250,7 @@ export function awardAchievements(before: Progress, record: GameRecord): Applied
 export function applyGoalBonus(before: Progress, day: string, bonus: GoalBonus): Progress {
   if (bonus.newlyDone.length === 0) return before;
   const goalDays = bonus.allDone && !before.goalDays.includes(day) ? [...before.goalDays, day].sort().slice(-DAYS_LIMIT) : before.goalDays;
-  return { ...before, bonusXp: before.bonusXp + bonus.xp, goalDays };
+  return { ...before, bonusXp: addDataCount(before.bonusXp, bonus.xp), goalDays };
 }
 
 /** Rebuilds the profile from a newest-first history (used for saves made before profiles existed). */
@@ -250,7 +262,29 @@ export function rebuildProgress(newestFirst: readonly GameRecord[]): Progress {
 
 // ---- persistence and charts --------------------------------------------------------------
 
-const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0;
+const PROGRESS_COUNT_KEYS = [
+  'totalGames',
+  'completedGames',
+  'totalScore',
+  'totalLines',
+  'totalBalls',
+  'totalMoves',
+  'bestScore',
+  'bestLine',
+  'mostLinesInGame',
+  'longestGameMoves',
+] as const;
+
+/** True when a complete profile stays inside the shared web/Android statistics domain. */
+export function isProgressWithinLimits(progress: Progress): boolean {
+  if (!PROGRESS_COUNT_KEYS.every((key) => isDataCount(progress[key]))) return false;
+  if (!isDataMillis(progress.totalPlayMs) || !isDataCount(progress.bonusXp)) return false;
+  if (progress.days.length > DAYS_LIMIT || progress.goalDays.length > DAYS_LIMIT) return false;
+  if (!Object.values(progress.achievements).every(isDataMillis)) return false;
+  if (!Object.values(progress.gamesByMode).every(isDataCount) || !Object.values(progress.bestByMode).every(isDataCount)) return false;
+  const xp = progress.totalScore + progress.totalLines * 5 + progress.totalGames * 10 + progress.bonusXp;
+  return Number.isSafeInteger(xp) && xp <= DATA_MAX_XP;
+}
 
 /** Validates untrusted stored data; anything wrong falls back to defaults. */
 export function sanitizeProgress(raw: unknown): Progress {
@@ -258,31 +292,20 @@ export function sanitizeProgress(raw: unknown): Progress {
   const r = raw as Record<string, unknown>;
   const base = emptyProgress();
   const out = { ...base };
-  for (const key of [
-    'totalGames',
-    'completedGames',
-    'totalScore',
-    'totalLines',
-    'totalBalls',
-    'totalMoves',
-    'totalPlayMs',
-    'bestScore',
-    'bestLine',
-    'mostLinesInGame',
-    'longestGameMoves',
-  ] as const) {
+  for (const key of PROGRESS_COUNT_KEYS) {
     const v = r[key];
-    out[key] = isCount(v) ? v : 0;
+    out[key] = isDataCount(v) ? v : 0;
   }
+  out.totalPlayMs = isDataMillis(r.totalPlayMs) ? r.totalPlayMs : 0;
   out.days = Array.isArray(r.days)
     ? r.days.filter((d): d is string => typeof d === 'string' && DAY_RE.test(d)).slice(-DAYS_LIMIT)
     : [];
   if (typeof r.achievements === 'object' && r.achievements !== null) {
     for (const [id, when] of Object.entries(r.achievements)) {
-      if (ACHIEVEMENT_IDS.has(id) && isCount(when)) out.achievements[id] = when;
+      if (ACHIEVEMENT_IDS.has(id) && isDataMillis(when)) out.achievements[id] = when;
     }
   }
-  out.bonusXp = isCount(r.bonusXp) ? r.bonusXp : 0;
+  out.bonusXp = isDataCount(r.bonusXp) ? r.bonusXp : 0;
   out.goalDays = Array.isArray(r.goalDays)
     ? r.goalDays.filter((d): d is string => typeof d === 'string' && DAY_RE.test(d)).slice(-DAYS_LIMIT)
     : [];
@@ -292,7 +315,7 @@ export function sanitizeProgress(raw: unknown): Progress {
     if (typeof raw === 'object' && raw !== null) {
       for (const m of MODE_IDS) {
         const v = (raw as Record<string, unknown>)[m];
-        if (isCount(v)) out[key][m] = v;
+        if (isDataCount(v)) out[key][m] = v;
       }
     }
   }

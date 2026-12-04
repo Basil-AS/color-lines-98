@@ -44,6 +44,13 @@ class InsightsTest {
     }
 
     @Test
+    fun histogramHasAFixedBucketBudgetForHostileScores() {
+        val bars = Insights.scoreHistogram(listOf(g(10), g(Int.MAX_VALUE)), 50)
+        assertTrue(bars.size <= DataLimits.MAX_HISTOGRAM_BARS)
+        assertEquals(2, bars.sumOf { it.count })
+    }
+
+    @Test
     fun weekdaysStartOnMonday() {
         // 2026-09-28 is a Monday, 2026-09-29 a Tuesday.
         val w = Insights.weekdayActivity(listOf(g(10, at(2026, 9, 28)), g(30, at(2026, 9, 28)), g(50, at(2026, 9, 29))))
