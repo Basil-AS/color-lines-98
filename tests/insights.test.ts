@@ -8,6 +8,7 @@ import {
   trendOf,
   weekdayActivity,
 } from '../src/insights';
+import { DATA_MAX_HISTOGRAM_BARS } from '../src/dataLimits';
 import type { GameRecord } from '../src/stats';
 
 const at = (y: number, m: number, d: number, h = 12) => new Date(y, m - 1, d, h).getTime();
@@ -76,6 +77,12 @@ describe('scoreHistogram', () => {
     expect(bars.map((b) => b.count)).toEqual([3, 1]);
     expect(scoreHistogram([g(10), g(160)], 50).map((b) => b.count)).toEqual([1, 0, 0, 1]);
     expect(scoreHistogram([], 50)).toEqual([]);
+  });
+
+  it('coarsens hostile score ranges to a fixed number of buckets', () => {
+    const bars = scoreHistogram([g(10), g(100_000_000)], 50);
+    expect(bars.length).toBeLessThanOrEqual(DATA_MAX_HISTOGRAM_BARS);
+    expect(bars.reduce((sum, bar) => sum + bar.count, 0)).toBe(2);
   });
 });
 

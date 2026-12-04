@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { GameEngine } from './engine/gameengine';
 import { MODES, MODE_IDS } from './engine/modes';
-import { buildBackup, historyToCsv, mergeHalls, mergeHistories, mergeProgress } from './backup';
+import { buildBackup, historyToCsv, isImportHistoryWithinLimits, isImportStateWithinLimits, mergeHalls, mergeHistories, mergeProgress } from './backup';
 import type { Backup } from './backup';
 import { downloadText } from './download';
 import { addGame, mergeLedgersWithHistory } from './ledger';
@@ -851,11 +851,13 @@ export default function App() {
   };
 
   /** Merge adds what the file holds and loses nothing; replace makes this device match the file. */
-  const handleImport = (backup: Backup, how: 'merge' | 'replace') => {
+  const handleImport = (backup: Backup, how: 'merge' | 'replace'): boolean => {
     const nextHistory = how === 'merge' ? mergeHistories(history, backup.history) : backup.history;
+    if (!isImportHistoryWithinLimits(nextHistory)) return false;
     const nextProgress = how === 'merge' ? mergeProgress(progress, backup.progress, nextHistory) : backup.progress;
     const nextHall = how === 'merge' ? mergeHalls(hall, backup.hall) : backup.hall;
     const nextLedger = how === 'merge' ? mergeLedgersWithHistory(ledger, backup.ledger, nextHistory) : backup.ledger;
+    if (!isImportStateWithinLimits(nextHistory, nextProgress, nextLedger)) return false;
     setHistory(nextHistory);
     saveHistory(nextHistory);
     setProgress(nextProgress);
@@ -903,6 +905,7 @@ export default function App() {
       if (s.vibration !== undefined) changeVibration(s.vibration);
     }
     setAnnouncement(t(how === 'merge' ? 'data.done.merge' : 'data.done.replace'));
+    return true;
   };
 
   useEffect(() => {

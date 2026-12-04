@@ -4,6 +4,7 @@ import { BACKUP_FORMAT, buildBackup, describeBackup, historyToCsv, mergeHalls, m
 import { ledgerFromHistory } from '../src/ledger';
 import { rebuildProgress, emptyProgress } from '../src/progress';
 import type { GameRecord } from '../src/stats';
+import { DATA_MAX_COUNT } from '../src/dataLimits';
 
 const g = (score: number, at: number, over: Partial<GameRecord> = {}): GameRecord => ({
   score, endedAt: at, moves: 30, lines: 2, balls: 10, completed: true, maxLine: 5, durationMs: 60_000, mode: 'classic', ...over,
@@ -40,6 +41,14 @@ describe('backup files', () => {
     expect(parseBackup('{"format":"other","version":1}')).toEqual({ ok: false, error: 'notBackup' });
     expect(parseBackup(JSON.stringify({ format: BACKUP_FORMAT, version: 99 }))).toEqual({ ok: false, error: 'newer' });
     expect(parseBackup('x'.repeat(65 * 1024 * 1024))).toEqual({ ok: false, error: 'tooBig' });
+  });
+
+  it('refuses counters that exceed the shared statistics domain', () => {
+    const wrap = (body: Record<string, unknown>) => JSON.stringify({ format: BACKUP_FORMAT, version: 1, ...body });
+    expect(parseBackup(wrap({ progress: { totalLines: 1e308 } }))).toEqual({ ok: false, error: 'notBackup' });
+    expect(parseBackup(wrap({ progress: { totalScore: 2_147_483_647 } }))).toEqual({ ok: false, error: 'notBackup' });
+    expect(parseBackup(wrap({ history: [g(DATA_MAX_COUNT + 1, 1)] }))).toEqual({ ok: false, error: 'notBackup' });
+    expect(parseBackup(wrap({ ledger: { '2026-01-01': { games: 1, score: 1e308 } } }))).toEqual({ ok: false, error: 'notBackup' });
   });
 
   it('never trusts the content: bad games, themes and names are dropped or cut', () => {
