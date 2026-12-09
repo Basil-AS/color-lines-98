@@ -4,6 +4,7 @@ import { isModeId, MODE_IDS } from './engine/modes';
 import type { ModeId } from './engine/modes';
 import { COG_KEYS, sanitizeCognition, timeZoneCode } from './engine/telemetry';
 import type { Cognition } from './engine/telemetry';
+import { isDataCount, isDataMillis } from './dataLimits';
 
 export interface GameRecord {
   score: number;
@@ -91,8 +92,6 @@ export function isNewRecord(score: number, previousBest: number): boolean {
   return score > 0 && score > previousBest;
 }
 
-const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
-
 /** Validates untrusted stored data; malformed entries are dropped. */
 export function sanitizeHistory(raw: unknown): GameRecord[] {
   if (!Array.isArray(raw)) return [];
@@ -105,13 +104,13 @@ export function sanitizeHistory(raw: unknown): GameRecord[] {
     const mode = r.mode === undefined ? 'classic' : r.mode;
     if (
       isModeId(mode) &&
-      isCount(maxLine) &&
-      isCount(durationMs) &&
-      isCount(r.score) &&
-      isCount(r.endedAt) && r.endedAt <= 253402300799999 &&
-      isCount(r.moves) &&
-      isCount(r.lines) &&
-      isCount(r.balls) &&
+      isDataCount(maxLine) &&
+      isDataMillis(durationMs) &&
+      isDataCount(r.score) &&
+      isDataMillis(r.endedAt) && r.endedAt <= 253402300799999 &&
+      isDataCount(r.moves) &&
+      isDataCount(r.lines) &&
+      isDataCount(r.balls) &&
       typeof r.completed === 'boolean'
     ) {
       const cog = sanitizeCognition(r.cog);

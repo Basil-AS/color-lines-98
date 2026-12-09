@@ -33,7 +33,7 @@ interface StatsDialogProps {
   ledger: Ledger;
   now: number;
   onExport: (kind: 'json' | 'csv') => void;
-  onImport: (backup: Backup, mode: 'merge' | 'replace') => void;
+  onImport: (backup: Backup, mode: 'merge' | 'replace') => boolean;
   onClear: () => void;
   onClose: () => void;
 }
