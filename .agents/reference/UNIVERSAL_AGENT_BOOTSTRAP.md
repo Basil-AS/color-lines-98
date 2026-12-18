@@ -16,7 +16,7 @@
 восстановит работу без контекста предыдущего чата.
 
 ### Иерархия приоритетов:
-1. **Глобальная политика Bazzite Workstation**: `/home/basil/System/GLOBAL_AGENT_RULES.md`;
+1. **Global agent policy** supplied by the active runtime;
 2. Последний явный запрос пользователя;
 3. Этот Bootstrap и корневой `AGENTS.md` / `CLAUDE.md` / `GEMINI.md`;
 4. Ближайший вложенный `AGENTS.md`;
@@ -37,8 +37,8 @@
 ### Порядок выбора слоя установки (Software Installation Hierarchy):
 1. `ujust` — для конфигураций Bazzite и поддерживаемых действий;
 2. `Flatpak` / Bazaar — для обычных GUI-приложений;
-3. `Homebrew` — для CLI/TUI утилит и Linux-касков (`/home/linuxbrew/.linuxbrew/bin`);
-4. Официальный локальный пользовательский инсталлятор (`~/.local/bin`);
+3. `Homebrew` — для CLI/TUI утилит; путь установки определяй командой `brew --prefix`;
+4. Официальный пользовательский инсталлятор, если он предусмотрен платформой; путь не фиксируй в документации.
 5. `uv` — для Python runtime, виртуальных окружений (`.venv`), утилит и пакетов (`uv add`, `uv run`);
 6. `mise` — для управления версиями Node.js (22), Java (Temurin 21), Go и runtime (`~/.config/mise/config.toml` или `~/System/mise.toml`);
 7. `Distrobox` — для мутабельных Linux-окружений и системных библиотек;

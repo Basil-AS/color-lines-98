@@ -40,7 +40,7 @@ UPDATED_AT: 2026-10-13T00:48:00+03:00
 
 - Web: `npm test -- --pool=threads --maxWorkers=1` passed 883/883; lint, typecheck, production build and `npm audit --audit-level=high` passed (0 vulnerabilities).
 - Android: `./gradlew --max-workers=2 :app:testDebugUnitTest :core-engine:test :app:assembleRelease` completed with BUILD SUCCESSFUL.
-- Focused E2E on `PW_CHROMIUM=/home/basil/.local/bin/chromium` passed 16/16, including computed grid/ball CSS and 15 responsive theme cases.
+- Focused browser validation should use the Chromium executable selected by the local test environment and cover computed styles across supported viewport sizes.
 - Full E2E is not reliable in this workstation environment: bundled Chromium exits with SIGTRAP; system Chromium intermittently exits immediately with `Failed to export bpf: System failure beyond the control of libseccomp`. GitHub CI remains the full-suite gate.
 - `git diff --check` passed. No screenshot captured.
 - GitHub PR CI: all 10 checks passed, including `build-and-test`, `e2e`, `check-and-build`, `repo-checks`, web, Android and both CodeQL language analyses.
