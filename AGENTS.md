@@ -1,4 +1,4 @@
-@/home/basil/System/GLOBAL_AGENT_RULES.md
+<!-- Apply global agent guidance supplied by the active runtime. Keep machine-specific policy files outside the repository. -->
 
 # BEGIN UNIVERSAL AGENT KIT
 ## Universal Agent Kit
