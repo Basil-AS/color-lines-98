@@ -1,8 +1,8 @@
 # Current agent state
 
 ACTIVE_TASK: .agents/tasks/20261025-v4-adaptive-experience
-STATUS: wip
-BRANCH: codex/v4-tutorial-reachability
-LAST_VERIFIED_COMMIT: 9a0ec14ba059fc4dc211be5c93eab1ee2782d5f2
-UPDATED_AT: 2026-10-27
-NEXT_ACTION: Push bounded official-Ubuntu-mirror Playwright installer after two remote apt stalls; retain full dependencies. Source full197browser checks passed, otherCIgreen. Merge green PR73 then PR68–72, verify release/Pages/main. Huawei absent; latest physical validation pending. Emulator stopped.
+STATUS: done
+BRANCH: agent/fix-ui-polish-and-stability
+LAST_VERIFIED_COMMIT: d18aa25
+UPDATED_AT: 2026-12-25
+NEXT_ACTION: Merge release PR for v4.2.0 (UI polish, mobile landscape clipping fix, Obtainium integration, store badges, npm audit fix) and verify automated GitHub Release v4.2.0 and GitHub Pages deployment.
