@@ -15,12 +15,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  signed-candidate:
-    if: github.event_name == 'workflow_dispatch'
-    needs: check-and-build
-    uses: ./.github/workflows/android-candidate.yml
-    secrets: inherit
-
   check-and-build:
     runs-on: ubuntu-latest
     steps:
@@ -51,6 +45,22 @@ jobs:
       - name: Build the debug APK
         working-directory: android
         run: ./gradlew assembleDebug
+
+      - name: Build the unsigned release candidate
+        if: github.event_name == 'workflow_dispatch'
+        working-directory: android
+        env:
+          ANDROID_UNSIGNED_RELEASE: 'true'
+        run: ./gradlew lintRelease assembleRelease
+
+      - name: Upload the unsigned release candidate
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v7
+        with:
+          name: ColorLines-unsigned-candidate
+          path: android/app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 1
 
       - name: Upload test reports
         if: failure()

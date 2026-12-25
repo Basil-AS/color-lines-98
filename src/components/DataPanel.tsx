@@ -10,7 +10,7 @@ interface DataPanelProps {
   lang: Language;
   games: number;
   onExport: (kind: 'json' | 'csv') => void;
-  onImport: (backup: Backup, mode: 'merge' | 'replace') => void;
+  onImport: (backup: Backup, mode: 'merge' | 'replace') => boolean;
 }
 
 /** Saving results to a file and loading them back. Replacing data asks twice; adding data loses nothing. */
@@ -126,7 +126,11 @@ export function DataPanel({ lang, games, onExport, onImport }: DataPanelProps) {
                   className="modal-btn modal-btn-danger"
                   disabled={!understood}
                   onClick={() => {
-                    onImport(backup, 'replace');
+                    if (!onImport(backup, 'replace')) {
+                      setError('data.error.notBackup');
+                      reset();
+                      return;
+                    }
                     setDone('data.done.replace');
                     reset();
                   }}
@@ -146,7 +150,11 @@ export function DataPanel({ lang, games, onExport, onImport }: DataPanelProps) {
                   type="button"
                   className="modal-btn"
                   onClick={() => {
-                    onImport(backup, 'merge');
+                    if (!onImport(backup, 'merge')) {
+                      setError('data.error.notBackup');
+                      reset();
+                      return;
+                    }
                     setDone('data.done.merge');
                     reset();
                   }}

@@ -43,12 +43,12 @@ object Levels {
     private val TITLE_FROM_LEVEL = intArrayOf(1, 3, 5, 7, 10, 15, 20)
 
     /** Experience needed to reach level [n] (level 1 needs none). */
-    fun threshold(n: Int): Int = 50 * n * (n - 1)
+    fun threshold(n: Int): Int = (50L * n.toLong() * (n - 1).toLong()).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
 
     fun info(xp: Int): LevelInfo {
-        var level = 1
-        while (threshold(level + 1) <= xp) level++
-        return LevelInfo(level, xp, xp - threshold(level), threshold(level + 1) - threshold(level))
+        val safeXp = xp.coerceIn(0, DataLimits.MAX_XP)
+        val level = maxOf(1, Math.floor((1 + Math.sqrt(1 + safeXp / 12.5)) / 2).toInt())
+        return LevelInfo(level, safeXp, safeXp - threshold(level), threshold(level + 1) - threshold(level))
     }
 
     fun titleIndex(level: Int): Int = TITLE_FROM_LEVEL.indexOfLast { level >= it }.coerceAtLeast(0)
@@ -94,7 +94,21 @@ object ProgressTracker {
 
     fun empty() = Progress()
 
-    fun xpOf(p: Progress): Int = p.totalScore + p.totalLines * 5 + p.totalGames * 10 + p.bonusXp
+    fun xpOf(p: Progress): Int = (
+        p.totalScore.toLong() + p.totalLines.toLong() * 5 + p.totalGames.toLong() * 10 + p.bonusXp
+    ).coerceIn(0, DataLimits.MAX_XP.toLong()).toInt()
+
+    /** True when a complete profile stays inside the shared web/Android statistics domain. */
+    fun isWithinLimits(p: Progress): Boolean {
+        val counts = listOf(
+            p.totalGames, p.completedGames, p.totalScore, p.totalLines, p.totalBalls, p.totalMoves,
+            p.bestScore, p.bestLine, p.mostLinesInGame, p.longestGameMoves, p.bonusXp
+        ) + p.gamesByMode.values + p.bestByMode.values
+        if (counts.any { it !in 0..DataLimits.MAX_COUNT } || !DataLimits.millis(p.totalPlayMs)) return false
+        if (p.days.size > DAYS_LIMIT || p.goalDays.size > DAYS_LIMIT || p.achievements.values.any { !DataLimits.millis(it) }) return false
+        val xp = p.totalScore.toLong() + p.totalLines.toLong() * 5 + p.totalGames.toLong() * 10 + p.bonusXp
+        return xp <= DataLimits.MAX_XP.toLong()
+    }
 
     fun dayKey(epochMs: Long, zone: ZoneId = ZoneId.systemDefault()): String =
         Instant.ofEpochMilli(epochMs).atZone(zone).toLocalDate().toString()
@@ -135,13 +149,13 @@ object ProgressTracker {
         val key = dayKey(record.endedAt)
         val days = if (key in before.days) before.days else (before.days + key).sorted().takeLast(DAYS_LIMIT)
         var progress = Progress(
-            totalGames = before.totalGames + 1,
-            completedGames = before.completedGames + if (record.completed) 1 else 0,
-            totalScore = before.totalScore + record.score,
-            totalLines = before.totalLines + record.lines,
-            totalBalls = before.totalBalls + record.balls,
-            totalMoves = before.totalMoves + record.moves,
-            totalPlayMs = before.totalPlayMs + record.durationMs,
+            totalGames = DataLimits.addCount(before.totalGames, 1),
+            completedGames = DataLimits.addCount(before.completedGames, if (record.completed) 1 else 0),
+            totalScore = DataLimits.addCount(before.totalScore, record.score),
+            totalLines = DataLimits.addCount(before.totalLines, record.lines),
+            totalBalls = DataLimits.addCount(before.totalBalls, record.balls),
+            totalMoves = DataLimits.addCount(before.totalMoves, record.moves),
+            totalPlayMs = DataLimits.addMillis(before.totalPlayMs, record.durationMs),
             bestScore = maxOf(before.bestScore, record.score),
             bestLine = maxOf(before.bestLine, record.maxLine),
             mostLinesInGame = maxOf(before.mostLinesInGame, record.lines),
@@ -152,7 +166,7 @@ object ProgressTracker {
             goalDays = before.goalDays
         )
         return awardAchievements(progress.copy(
-            gamesByMode = before.gamesByMode + (record.mode to (before.gamesByMode[record.mode] ?: 0) + 1),
+            gamesByMode = before.gamesByMode + (record.mode to DataLimits.addCount(before.gamesByMode[record.mode] ?: 0, 1)),
             bestByMode = before.bestByMode + (record.mode to maxOf(before.bestByMode[record.mode] ?: 0, record.score))
         ), record)
     }
@@ -174,7 +188,7 @@ object ProgressTracker {
 
     /** Adds the experience of newly completed goals; a day with every goal done is remembered. */
     fun applyGoalBonus(before: Progress, day: String, bonus: GoalBonus): Progress = before.copy(
-        bonusXp = before.bonusXp + bonus.xp,
+        bonusXp = DataLimits.addCount(before.bonusXp, bonus.xp),
         goalDays = if (bonus.allDone && day !in before.goalDays) (before.goalDays + day).sorted().takeLast(DAYS_LIMIT) else before.goalDays
     )
 
@@ -201,7 +215,7 @@ object ProgressTracker {
     ).joinToString("|")
 
     private fun perMode(text: String): Map<ModeId, Int> {
-        val n = text.split(",").map { it.toIntOrNull()?.takeIf { v -> v >= 0 } ?: 0 }
+        val n = text.split(",").map { it.toIntOrNull()?.takeIf { v -> v in 0..DataLimits.MAX_COUNT } ?: 0 }
         return ModeId.entries.mapIndexed { i, m -> m to n.getOrElse(i) { 0 } }.toMap()
     }
 
@@ -213,6 +227,7 @@ object ProgressTracker {
         if (!okShape) return empty()
         val n = parts[1].split(",").map { it.toLongOrNull()?.takeIf { v -> v >= 0 } ?: return empty() }
         if (n.size != 11) return empty()
+        if (n.withIndex().any { (i, value) -> if (i == 6) !DataLimits.millis(value) else !DataLimits.count(value) }) return empty()
         val days = if (parts[2].isEmpty()) emptyList() else parts[2].split(",").filter { isDay(it) }
         val achievements = mutableMapOf<String, Long>()
         if (parts[3].isNotEmpty()) {
@@ -224,16 +239,17 @@ object ProgressTracker {
                 achievements[kv[0]] = whenMs
             }
         }
-        return Progress(
+        val progress = Progress(
             totalGames = n[0].toInt(), completedGames = n[1].toInt(), totalScore = n[2].toInt(),
             totalLines = n[3].toInt(), totalBalls = n[4].toInt(), totalMoves = n[5].toInt(),
             totalPlayMs = n[6], bestScore = n[7].toInt(), bestLine = n[8].toInt(),
             mostLinesInGame = n[9].toInt(), longestGameMoves = n[10].toInt(),
             days = days.takeLast(DAYS_LIMIT), achievements = achievements,
-            bonusXp = if (parts.size >= 6) parts[4].toIntOrNull()?.takeIf { it >= 0 } ?: 0 else 0,
+            bonusXp = if (parts.size >= 6) parts[4].toIntOrNull()?.takeIf { it in 0..DataLimits.MAX_COUNT } ?: 0 else 0,
             goalDays = if (parts.size >= 6 && parts[5].isNotEmpty()) parts[5].split(",").filter { isDay(it) }.takeLast(DAYS_LIMIT) else emptyList(),
             gamesByMode = if (parts.size == 8) perMode(parts[6]) else ModeId.entries.associateWith { 0 },
             bestByMode = if (parts.size == 8) perMode(parts[7]) else ModeId.entries.associateWith { 0 }
         )
+        return progress.takeIf(::isWithinLimits) ?: empty()
     }
 }

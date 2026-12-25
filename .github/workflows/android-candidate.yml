@@ -1,58 +1,112 @@
 name: Signed Android candidate
 
-# A manually requested candidate updates the installed app without publishing a release.
+# This workflow always comes from the default branch. Configure android-signing
+# for required reviewers and main-only deployments. Define the ANDROID_SIGNING_*
+# secrets only there, and remove the legacy repository or organization secrets.
 on:
-  workflow_dispatch:
-  workflow_call:
+  workflow_run:
+    workflows: ['Android CI']
+    types: [completed]
 
 permissions:
+  actions: read
   contents: read
 
 concurrency:
-  group: android-candidate-${{ github.ref }}
-  cancel-in-progress: true
+  group: android-candidate-signing
+  cancel-in-progress: false
 
 jobs:
   candidate:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'workflow_dispatch' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    environment: android-signing
     runs-on: ubuntu-latest
+    env:
+      EXPECTED_CERT_SHA256: 5D3030E9363804C3F732D1A72BB683E1997F73D0454A1362C0FF5BF463271993
+      SOURCE_RUN_ID: ${{ github.event.workflow_run.id }}
+      SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
     steps:
-      - uses: actions/checkout@v4
+      - name: Verify the approved source revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$SOURCE_RUN_ID" =~ ^[0-9]+$ ]]
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          CURRENT_MAIN="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
+          test "$SOURCE_SHA" = "$CURRENT_MAIN"
+
       - uses: actions/setup-java@v6
         with:
           java-version: '21'
           distribution: temurin
-      - uses: gradle/actions/setup-gradle@v6
+
       - uses: android-actions/setup-android@v4
         with:
           log-accepted-android-sdk-licenses: false
 
-      - name: Install the Android compile SDK
-        run: sdkmanager 'platforms;android-37.0' 'build-tools;36.0.0'
-      - name: Restore the project signing key
+      - name: Install the Android signing tools
+        run: sdkmanager 'build-tools;36.0.0'
+
+      - name: Download the immutable unsigned candidate
         env:
-          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          test -n "$KEYSTORE_B64" || { echo '::error::Project signing key is required'; exit 1; }
-          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/candidate.keystore"
-          echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/candidate.keystore" >> "$GITHUB_ENV"
-      - name: Verify and build the candidate
-        working-directory: android
+          ARTIFACTS="$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID/artifacts?per_page=100" \
+            --jq '.artifacts[] | select(.name == "ColorLines-unsigned-candidate") | [.id, .digest] | @tsv')"
+          test "$(sed '/^$/d' <<< "$ARTIFACTS" | wc -l)" -eq 1
+          IFS=$'\t' read -r ARTIFACT_ID ARTIFACT_DIGEST <<< "$ARTIFACTS"
+          [[ "$ARTIFACT_ID" =~ ^[0-9]+$ ]]
+          [[ "$ARTIFACT_DIGEST" =~ ^sha256:[0-9a-fA-F]{64}$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > "$RUNNER_TEMP/candidate-artifact.zip"
+          echo "${ARTIFACT_DIGEST#sha256:}  $RUNNER_TEMP/candidate-artifact.zip" | sha256sum --check --status
+          mkdir "$RUNNER_TEMP/candidate-artifact"
+          unzip -q "$RUNNER_TEMP/candidate-artifact.zip" -d "$RUNNER_TEMP/candidate-artifact"
+          test -f "$RUNNER_TEMP/candidate-artifact/app-release-unsigned.apk"
+          test "$(find "$RUNNER_TEMP/candidate-artifact" -type f | wc -l)" -eq 1
+
+      - name: Restore the protected signing key
         env:
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: ./gradlew :core-engine:test testDebugUnitTest lintRelease assembleRelease
+          KEYSTORE_B64: ${{ secrets.ANDROID_SIGNING_KEYSTORE_B64 }}
+        run: |
+          test -n "$KEYSTORE_B64"
+          umask 077
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/android-signing.keystore"
+
+      - name: Sign the approved candidate artifact
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_SIGNING_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_SIGNING_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_SIGNING_KEY_PASSWORD }}
+        run: |
+          test -n "$ANDROID_KEYSTORE_PASSWORD"
+          test -n "$ANDROID_KEY_ALIAS"
+          test -n "$ANDROID_KEY_PASSWORD"
+          APKSIGNER="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          "$APKSIGNER" sign \
+            --ks "$RUNNER_TEMP/android-signing.keystore" \
+            --ks-key-alias "$ANDROID_KEY_ALIAS" \
+            --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
+            --key-pass env:ANDROID_KEY_PASSWORD \
+            --out "$RUNNER_TEMP/ColorLines-signed-candidate.apk" \
+            "$RUNNER_TEMP/candidate-artifact/app-release-unsigned.apk"
+
+      - name: Remove the temporary signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/android-signing.keystore"
+
       - name: Verify the update signature
         run: |
-          APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
-          GOT="$("$APKSIGNER" verify --print-certs android/app/build/outputs/apk/release/app-release.apk | sed -n 's/.*certificate SHA-256 digest: //p' | head -1 | tr 'a-f' 'A-F')"
-          WANT="$(sed -n 's/.*PROJECT_KEY_SHA256 = "\(.*\)".*/\1/p' android/core-engine/src/main/kotlin/io/github/basil_as/basillines/engine/Updates.kt)"
-          test -n "$GOT" && test "$GOT" = "$WANT"
+          APKSIGNER="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          GOT="$("$APKSIGNER" verify --print-certs "$RUNNER_TEMP/ColorLines-signed-candidate.apk" | sed -n 's/.*certificate SHA-256 digest: //p' | head -1 | tr 'a-f' 'A-F')"
+          test -n "$GOT" && test "$GOT" = "$EXPECTED_CERT_SHA256"
+
       - uses: actions/upload-artifact@v7
         with:
           name: ColorLines-signed-candidate
-          path: android/app/build/outputs/apk/release/app-release.apk
+          path: ${{ runner.temp }}/ColorLines-signed-candidate.apk
+          if-no-files-found: error
           retention-days: 7
-      - name: Remove the temporary signing key
-        if: always()
-        run: rm -f "$RUNNER_TEMP/candidate.keystore"

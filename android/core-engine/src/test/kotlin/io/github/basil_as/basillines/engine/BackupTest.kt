@@ -95,10 +95,16 @@ class BackupTest {
     }
 
     @Test
+    fun refusesCountersOutsideTheSharedStatisticsDomain() {
+        assertEquals(ParsedBackup.Error.NOT_BACKUP, Backups.parse("""{"format":"color-lines-backup","version":1,"progress":{"totalScore":2147483647}}"""))
+        assertEquals(ParsedBackup.Error.NOT_BACKUP, Backups.parse("""{"format":"color-lines-backup","version":1,"history":[{"score":100000001,"endedAt":1,"moves":1,"lines":0,"balls":0,"completed":true}]}"""))
+        assertEquals(ParsedBackup.Error.NOT_BACKUP, Backups.parse("""{"format":"color-lines-backup","version":1,"ledger":{"2026-01-01":{"games":1,"score":1e30}}}"""))
+    }
+
+    @Test
     fun neverTrustsTheContent() {
         val evil = """{"format":"color-lines-backup","version":1,"exportedAt":"soon",
-            "history":[{"score":-1},{"score":5,"endedAt":1,"moves":1,"lines":0,"balls":0,"completed":true,"mode":"classic"},"x",null,
-                       {"score":1e30,"endedAt":1,"moves":1,"lines":0,"balls":0,"completed":true}],
+            "history":[{"score":-1},{"score":5,"endedAt":1,"moves":1,"lines":0,"balls":0,"completed":true,"mode":"classic"},"x",null],
             "settings":{"theme":"<script>","language":"xx","playerName":"AAAAAAAAAAAAAAAAAAAA","soundEnabled":"yes","mode":"turbo"},
             "hall":[{"name":"x","score":"lots","at":1}],"progress":"nope","ledger":{"2026-01-01":{"games":"many"}}}"""
         val b = (Backups.parse(evil) as ParsedBackup.Ok).backup

@@ -2,7 +2,7 @@ import { HALL_SIZE, sanitizeHall } from './dos/hall';
 import type { HallEntry } from './dos/hall';
 import { ledgerFromHistory, sanitizeLedger } from './ledger';
 import type { Ledger } from './ledger';
-import { DAYS_LIMIT, emptyProgress, rebuildProgress, sanitizeProgress } from './progress';
+import { DAYS_LIMIT, emptyProgress, isProgressWithinLimits, rebuildProgress, sanitizeProgress } from './progress';
 import type { Progress } from './progress';
 import { isEffectsLevel } from './effects';
 import type { EffectsLevel } from './effects';
@@ -16,6 +16,15 @@ import { sanitizeCustom, sanitizeLookStore } from './appearance';
 import type { CustomTheme, LookStore } from './appearance';
 import { knownTheme, parseColorScheme, schemeOfLegacyTheme } from './themes';
 import type { ColorScheme, Theme } from './themes';
+import {
+  DATA_MAX_COUNT,
+  DATA_MAX_ITEMS,
+  DATA_MAX_LONG_COUNT,
+  DATA_MAX_MILLIS,
+  isDataCount,
+  isDataLongCount,
+  isDataMillis,
+} from './dataLimits';
 
 /** A file with everything worth moving between devices; the same format is written by the web app and by Android. */
 export const BACKUP_FORMAT = 'color-lines-backup';
@@ -87,6 +96,91 @@ function withModeCounters(progress: Progress, raw: unknown, history: readonly Ga
   return { ...progress, gamesByMode: has('gamesByMode') ? progress.gamesByMode : derived.gamesByMode, bestByMode: has('bestByMode') ? progress.bestByMode : derived.bestByMode };
 }
 
+const PROGRESS_COUNT_FIELDS = [
+  'totalGames', 'completedGames', 'totalScore', 'totalLines', 'totalBalls', 'totalMoves',
+  'bestScore', 'bestLine', 'mostLinesInGame', 'longestGameMoves', 'bonusXp',
+] as const;
+const RECORD_COUNT_FIELDS = ['score', 'moves', 'lines', 'balls', 'maxLine'] as const;
+const LEDGER_COUNT_FIELDS = ['games', 'completed', 'best'] as const;
+const LEDGER_LONG_FIELDS = ['score', 'moves', 'lines', 'playMs'] as const;
+
+const oversized = (value: unknown, max: number): boolean =>
+  typeof value === 'number' && value >= 0 && (!Number.isSafeInteger(value) || value > max);
+
+/** Reject resource-amplifying numbers and collections before tolerant legacy sanitizers can reinterpret them. */
+function rawImportWithinLimits(raw: Record<string, unknown>): boolean {
+  if (Array.isArray(raw.history)) {
+    if (raw.history.length > DATA_MAX_ITEMS) return false;
+    for (const item of raw.history) {
+      if (typeof item !== 'object' || item === null || Array.isArray(item)) continue;
+      const record = item as Record<string, unknown>;
+      if (RECORD_COUNT_FIELDS.some((key) => oversized(record[key], DATA_MAX_COUNT))) return false;
+      if (oversized(record.durationMs, DATA_MAX_MILLIS) || oversized(record.endedAt, 253402300799999)) return false;
+    }
+  }
+
+  if (typeof raw.progress === 'object' && raw.progress !== null && !Array.isArray(raw.progress)) {
+    const progress = raw.progress as Record<string, unknown>;
+    if (PROGRESS_COUNT_FIELDS.some((key) => oversized(progress[key], DATA_MAX_COUNT))) return false;
+    if (oversized(progress.totalPlayMs, DATA_MAX_MILLIS)) return false;
+    for (const key of ['gamesByMode', 'bestByMode', 'achievements'] as const) {
+      const map = progress[key];
+      if (typeof map !== 'object' || map === null || Array.isArray(map)) continue;
+      const entries = Object.values(map);
+      if (entries.length > DATA_MAX_ITEMS) return false;
+      const max = key === 'achievements' ? DATA_MAX_MILLIS : DATA_MAX_COUNT;
+      if (entries.some((value) => oversized(value, max))) return false;
+    }
+    for (const key of ['days', 'goalDays'] as const) {
+      if (Array.isArray(progress[key]) && progress[key].length > DATA_MAX_ITEMS) return false;
+    }
+  }
+
+  if (typeof raw.ledger === 'object' && raw.ledger !== null && !Array.isArray(raw.ledger)) {
+    const entries = Object.values(raw.ledger);
+    if (entries.length > DATA_MAX_ITEMS) return false;
+    for (const item of entries) {
+      if (typeof item !== 'object' || item === null || Array.isArray(item)) continue;
+      const day = item as Record<string, unknown>;
+      if (LEDGER_COUNT_FIELDS.some((key) => oversized(day[key], DATA_MAX_COUNT))) return false;
+      if (LEDGER_LONG_FIELDS.some((key) => oversized(day[key], DATA_MAX_LONG_COUNT))) return false;
+    }
+  }
+  return true;
+}
+
+export function isImportHistoryWithinLimits(history: readonly GameRecord[]): boolean {
+  if (history.length > DATA_MAX_ITEMS) return false;
+  const totals = { score: 0, moves: 0, lines: 0, balls: 0, durationMs: 0 };
+  for (const record of history) {
+    if (!isDataCount(record.score) || !isDataCount(record.moves) || !isDataCount(record.lines) || !isDataCount(record.balls) ||
+        !isDataCount(record.maxLine) || !isDataMillis(record.durationMs)) return false;
+    totals.score += record.score;
+    totals.moves += record.moves;
+    totals.lines += record.lines;
+    totals.balls += record.balls;
+    totals.durationMs += record.durationMs;
+    if (totals.score > DATA_MAX_COUNT || totals.moves > DATA_MAX_COUNT || totals.lines > DATA_MAX_COUNT ||
+        totals.balls > DATA_MAX_COUNT || totals.durationMs > DATA_MAX_MILLIS) return false;
+  }
+  return true;
+}
+
+/** The fully parsed or merged state must satisfy this before any import write occurs. */
+export function isImportStateWithinLimits(history: readonly GameRecord[], progress: Progress, ledger: Ledger): boolean {
+  if (!isImportHistoryWithinLimits(history) || Object.keys(ledger).length > DATA_MAX_ITEMS || !isProgressWithinLimits(progress)) return false;
+  let games = 0;
+  let completed = 0;
+  for (const day of Object.values(ledger)) {
+    if (!isDataCount(day.games) || !isDataCount(day.completed) || !isDataCount(day.best) ||
+        !isDataLongCount(day.score) || !isDataLongCount(day.moves) || !isDataLongCount(day.lines) || !isDataLongCount(day.playMs)) return false;
+    games += day.games;
+    completed += day.completed;
+    if (games > DATA_MAX_COUNT || completed > DATA_MAX_COUNT) return false;
+  }
+  return true;
+}
+
 /** Reads a backup file; nothing from it is trusted, every part goes through the same validation as stored data. */
 export function parseBackup(text: string): ParsedBackup {
   if (text.trim() === '') return { ok: false, error: 'empty' };
@@ -101,25 +195,25 @@ export function parseBackup(text: string): ParsedBackup {
   const r = raw as Record<string, unknown>;
   if (r.format !== BACKUP_FORMAT || typeof r.version !== 'number' || !Number.isInteger(r.version) || r.version < 1) return { ok: false, error: 'notBackup' };
   if (r.version > BACKUP_VERSION) return { ok: false, error: 'newer' };
+  if (!rawImportWithinLimits(r)) return { ok: false, error: 'notBackup' };
   // Newest first whatever the order in the file.
   const history = sanitizeHistory(r.history).sort((a, b) => b.endedAt - a.endedAt);
   // The file's own ledger is trusted over one rebuilt in this device's time zone (games near midnight would double up).
   const ledger = r.ledger === undefined ? ledgerFromHistory(history) : sanitizeLedger(r.ledger);
   const app = (typeof r.app === 'object' && r.app !== null ? r.app : {}) as Record<string, unknown>;
-  return {
-    ok: true,
-    backup: {
-      format: BACKUP_FORMAT,
-      version: BACKUP_VERSION,
-      exportedAt: typeof r.exportedAt === 'number' && Number.isSafeInteger(r.exportedAt) && r.exportedAt >= 0 && r.exportedAt <= 253402300799999 ? r.exportedAt : 0,
-      app: { platform: typeof app.platform === 'string' ? app.platform.slice(0, 20) : 'unknown', version: typeof app.version === 'string' ? app.version.slice(0, 20) : '' },
-      history,
-      ledger,
-      progress: r.progress === undefined ? rebuildProgress(history) : withModeCounters(sanitizeProgress(r.progress), r.progress, history),
-      hall: sanitizeHall(r.hall),
-      settings: sanitizeSettings(r.settings),
-    },
+  const backup: Backup = {
+    format: BACKUP_FORMAT,
+    version: BACKUP_VERSION,
+    exportedAt: typeof r.exportedAt === 'number' && Number.isSafeInteger(r.exportedAt) && r.exportedAt >= 0 && r.exportedAt <= 253402300799999 ? r.exportedAt : 0,
+    app: { platform: typeof app.platform === 'string' ? app.platform.slice(0, 20) : 'unknown', version: typeof app.version === 'string' ? app.version.slice(0, 20) : '' },
+    history,
+    ledger,
+    progress: r.progress === undefined ? rebuildProgress(history) : withModeCounters(sanitizeProgress(r.progress), r.progress, history),
+    hall: sanitizeHall(r.hall),
+    settings: sanitizeSettings(r.settings),
   };
+  if (!isImportStateWithinLimits(backup.history, backup.progress, backup.ledger)) return { ok: false, error: 'notBackup' };
+  return { ok: true, backup };
 }
 
 /** Adds the games of a backup to the current ones without duplicates; nothing already here is lost. */

@@ -24,8 +24,10 @@ object Careers {
         val key = ProgressTracker.dayKey(r.endedAt, zone)
         val d = ledger[key] ?: DayEntry()
         return ledger + (key to DayEntry(
-            d.games + 1, d.completed + if (r.completed) 1 else 0, d.score + r.score, maxOf(d.best, r.score),
-            d.moves + r.moves, d.lines + r.lines, d.playMs + r.durationMs
+            DataLimits.addCount(d.games, 1), DataLimits.addCount(d.completed, if (r.completed) 1 else 0),
+            DataLimits.addLongCount(d.score, r.score.toLong()), maxOf(d.best, r.score),
+            DataLimits.addLongCount(d.moves, r.moves.toLong()), DataLimits.addLongCount(d.lines, r.lines.toLong()),
+            DataLimits.addLongCount(d.playMs, r.durationMs)
         ))
     }
 
@@ -45,16 +47,18 @@ object Careers {
 
     fun sanitize(raw: Any?): Ledger {
         val map = raw as? Map<*, *> ?: return emptyMap()
+        if (map.size > DataLimits.MAX_ITEMS) return emptyMap()
         val out = linkedMapOf<String, DayEntry>()
         for ((k, v) in map) {
             val key = k as? String ?: continue
             val o = v as? Map<*, *> ?: continue
             if (!ProgressTracker.isDay(key)) continue
-            // Bounded, so a hostile file cannot overflow the sums.
-            fun n(name: String): Long = (o[name] as? Double)?.takeIf { it >= 0 && it.isFinite() }?.coerceAtMost(1e12)?.toLong() ?: 0L
-            val games = n("games").coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            fun n(name: String): Long = (o[name] as? Double)?.takeIf {
+                it >= 0 && it.isFinite() && it == Math.floor(it) && it <= DataLimits.MAX_LONG_COUNT.toDouble()
+            }?.toLong() ?: 0L
+            val games = n("games").coerceAtMost(DataLimits.MAX_COUNT.toLong()).toInt()
             if (games <= 0) continue
-            out[key] = DayEntry(games, n("completed").coerceAtMost(games.toLong()).toInt(), n("score"), n("best").coerceAtMost(Int.MAX_VALUE.toLong()).toInt(), n("moves"), n("lines"), n("playMs"))
+            out[key] = DayEntry(games, n("completed").coerceAtMost(games.toLong()).toInt(), n("score"), n("best").coerceAtMost(DataLimits.MAX_COUNT.toLong()).toInt(), n("moves"), n("lines"), n("playMs"))
         }
         return out
     }
@@ -172,19 +176,25 @@ object Careers {
     data class Ladder(val reached: Int, val previous: Double, val next: Double, val fraction: Double)
 
     fun ladder(value: Double, unit: Double): Ladder {
-        val steps = doubleArrayOf(1.0, 2.5, 5.0)
-        var reached = 0
-        var previous = 0.0
-        var scale = 1.0
-        while (true) {
-            for (s in steps) {
-                val target = Math.round(s * scale * unit * 1000) / 1000.0
-                if (value < target) return Ladder(reached, previous, target, (value - previous) / (target - previous))
-                previous = target
-                reached++
-            }
-            scale *= 10
+        val safeUnit = unit.takeIf { it.isFinite() && it > 0 } ?: 1.0
+        val ceiling = DataLimits.MAX_ITEMS.toDouble() * DataLimits.MAX_LONG_COUNT.toDouble()
+        val safeValue = value.takeIf { it.isFinite() }?.coerceIn(0.0, ceiling) ?: ceiling
+        if (safeValue < safeUnit) return Ladder(0, 0.0, safeUnit, safeValue / safeUnit)
+
+        val normalized = safeValue / safeUnit
+        val decade = maxOf(0, Math.floor(Math.log10(normalized)).toInt())
+        val scale = Math.pow(10.0, decade.toDouble())
+        val ratio = normalized / scale
+        fun target(step: Double, at: Double) = Math.round(step * at * safeUnit * 1000) / 1000.0
+        val reached: Int
+        val previous: Double
+        val next: Double
+        when {
+            ratio < 2.5 -> { reached = decade * 3 + 1; previous = target(1.0, scale); next = target(2.5, scale) }
+            ratio < 5.0 -> { reached = decade * 3 + 2; previous = target(2.5, scale); next = target(5.0, scale) }
+            else -> { reached = decade * 3 + 3; previous = target(5.0, scale); next = target(1.0, scale * 10) }
         }
+        return Ladder(reached, previous, next, (safeValue - previous) / (next - previous))
     }
 
     enum class Track(val unit: Double) { GAMES(10.0), SCORE(1000.0), LINES(10.0), HOURS(1.0), DAYS(1.0) }

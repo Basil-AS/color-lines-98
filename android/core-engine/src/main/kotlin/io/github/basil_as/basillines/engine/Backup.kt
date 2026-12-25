@@ -40,6 +40,50 @@ object Backups {
     const val MAX_CHARS = 64 * 1024 * 1024
 
     private fun num(v: Any?): Long? = (v as? Double)?.takeIf { it >= 0 && it == Math.floor(it) && it < 9e15 }?.toLong()
+    private val progressCountFields = listOf(
+        "totalGames", "completedGames", "totalScore", "totalLines", "totalBalls", "totalMoves",
+        "bestScore", "bestLine", "mostLinesInGame", "longestGameMoves", "bonusXp"
+    )
+    private val recordCountFields = listOf("score", "moves", "lines", "balls", "maxLine")
+    private val ledgerCountFields = listOf("games", "completed", "best")
+    private val ledgerLongFields = listOf("score", "moves", "lines", "playMs")
+
+    private fun oversized(value: Any?, max: Long): Boolean {
+        val number = value as? Double ?: return false
+        return number >= 0 && (!number.isFinite() || number != Math.floor(number) || number > max.toDouble())
+    }
+
+    /** Reject resource-amplifying numbers and collections before tolerant legacy sanitizers reinterpret them. */
+    private fun rawImportWithinLimits(raw: Map<*, *>): Boolean {
+        (raw["history"] as? List<*>)?.let { history ->
+            if (history.size > DataLimits.MAX_ITEMS) return false
+            for (item in history) {
+                val record = item as? Map<*, *> ?: continue
+                if (recordCountFields.any { oversized(record[it], DataLimits.MAX_COUNT.toLong()) }) return false
+                if (oversized(record["durationMs"], DataLimits.MAX_MILLIS) || oversized(record["endedAt"], 253402300799999L)) return false
+            }
+        }
+        (raw["progress"] as? Map<*, *>)?.let { progress ->
+            if (progressCountFields.any { oversized(progress[it], DataLimits.MAX_COUNT.toLong()) }) return false
+            if (oversized(progress["totalPlayMs"], DataLimits.MAX_MILLIS)) return false
+            for (key in listOf("gamesByMode", "bestByMode", "achievements")) {
+                val values = (progress[key] as? Map<*, *>)?.values ?: continue
+                if (values.size > DataLimits.MAX_ITEMS) return false
+                val max = if (key == "achievements") DataLimits.MAX_MILLIS else DataLimits.MAX_COUNT.toLong()
+                if (values.any { oversized(it, max) }) return false
+            }
+            for (key in listOf("days", "goalDays")) if ((progress[key] as? List<*>)?.size?.let { it > DataLimits.MAX_ITEMS } == true) return false
+        }
+        (raw["ledger"] as? Map<*, *>)?.let { ledger ->
+            if (ledger.size > DataLimits.MAX_ITEMS) return false
+            for (item in ledger.values) {
+                val day = item as? Map<*, *> ?: continue
+                if (ledgerCountFields.any { oversized(day[it], DataLimits.MAX_COUNT.toLong()) }) return false
+                if (ledgerLongFields.any { oversized(day[it], DataLimits.MAX_LONG_COUNT) }) return false
+            }
+        }
+        return true
+    }
 
     fun encode(b: Backup): String = Json.write(
         linkedMapOf(
@@ -106,7 +150,8 @@ object Backups {
             val completed = o["completed"] as? Boolean ?: return@mapNotNull null
             val maxLine = i("maxLine", true) ?: return@mapNotNull null
             val duration = i("durationMs", true) ?: return@mapNotNull null
-            if (maxOf(score, moves, lines, balls, maxLine) > Int.MAX_VALUE) return@mapNotNull null
+            if (maxOf(score, moves, lines, balls, maxLine) > DataLimits.MAX_COUNT.toLong()) return@mapNotNull null
+            if (!DataLimits.millis(duration)) return@mapNotNull null
             GameRecord(score.toInt(), endedAt, moves.toInt(), lines.toInt(), balls.toInt(), completed, maxLine.toInt(), duration, mode, cogOf(o["cog"]), PlayContext.sanitize(o["context"]))
         }.sortedByDescending { it.endedAt }
     }
@@ -135,12 +180,12 @@ object Backups {
             val m = o[name] as? Map<*, *> ?: return ModeId.entries.associateWith { id -> history.count { it.mode == id } }.let { counts ->
                 if (name == "gamesByMode") counts else ModeId.entries.associateWith { id -> history.filter { it.mode == id }.maxOfOrNull { it.score } ?: 0 }
             }
-            return ModeId.entries.associateWith { id -> num(m[id.id])?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt() ?: 0 }
+            return ModeId.entries.associateWith { id -> num(m[id.id])?.coerceAtMost(DataLimits.MAX_COUNT.toLong())?.toInt() ?: 0 }
         }
         val days = (o["days"] as? List<*>)?.filterIsInstance<String>()?.filter { ProgressTracker.isDay(it) }?.sorted()?.takeLast(ProgressTracker.DAYS_LIMIT) ?: emptyList()
-        fun i(name: String) = n(name).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        fun i(name: String) = n(name).coerceAtMost(DataLimits.MAX_COUNT.toLong()).toInt()
         return Progress(
-            i("totalGames"), i("completedGames"), i("totalScore"), i("totalLines"), i("totalBalls"), i("totalMoves"), n("totalPlayMs"),
+            i("totalGames"), i("completedGames"), i("totalScore"), i("totalLines"), i("totalBalls"), i("totalMoves"), n("totalPlayMs").coerceAtMost(DataLimits.MAX_MILLIS),
             i("bestScore"), i("bestLine"), i("mostLinesInGame"), i("longestGameMoves"), days, ach,
             i("bonusXp"), (o["goalDays"] as? List<*>)?.filterIsInstance<String>()?.filter { ProgressTracker.isDay(it) }?.sorted()?.takeLast(ProgressTracker.DAYS_LIMIT) ?: emptyList(),
             mode("gamesByMode"), mode("bestByMode")
@@ -174,21 +219,59 @@ object Backups {
         if (o["format"] != FORMAT) return ParsedBackup.Error.NOT_BACKUP
         val version = (o["version"] as? Double)?.takeIf { it >= 1 && it.isFinite() && it == Math.floor(it) } ?: return ParsedBackup.Error.NOT_BACKUP
         if (version > VERSION) return ParsedBackup.Error.NEWER
+        if (!rawImportWithinLimits(o)) return ParsedBackup.Error.NOT_BACKUP
         val history = sanitizeHistory(o["history"])
+        if (!isSafeHistory(history)) return ParsedBackup.Error.NOT_BACKUP
         val app = o["app"] as? Map<*, *>
-        return ParsedBackup.Ok(
-            Backup(
-                exportedAt = num(o["exportedAt"])?.takeIf { it <= 253402300799999L } ?: 0L,
-                platform = (app?.get("platform") as? String)?.take(20) ?: "unknown",
-                appVersion = (app?.get("version") as? String)?.take(20) ?: "",
-                history = history,
-                // The file's own ledger is trusted over one rebuilt in this device's time zone (games near midnight would double up).
-                ledger = if (o["ledger"] != null) Careers.sanitize(o["ledger"]) else Careers.fromHistory(history),
-                progress = sanitizeProgress(o["progress"], history),
-                hall = sanitizeHall(o["hall"]),
-                settings = sanitizeSettings(o["settings"])
-            )
+        val backup = Backup(
+            exportedAt = num(o["exportedAt"])?.takeIf { it <= 253402300799999L } ?: 0L,
+            platform = (app?.get("platform") as? String)?.take(20) ?: "unknown",
+            appVersion = (app?.get("version") as? String)?.take(20) ?: "",
+            history = history,
+            // The file's own ledger is trusted over one rebuilt in this device's time zone (games near midnight would double up).
+            ledger = if (o["ledger"] != null) Careers.sanitize(o["ledger"]) else Careers.fromHistory(history),
+            progress = sanitizeProgress(o["progress"], history),
+            hall = sanitizeHall(o["hall"]),
+            settings = sanitizeSettings(o["settings"])
         )
+        return if (isImportStateWithinLimits(backup.history, backup.progress, backup.ledger)) ParsedBackup.Ok(backup) else ParsedBackup.Error.NOT_BACKUP
+    }
+
+    fun isSafeHistory(history: List<GameRecord>): Boolean {
+        if (history.size > DataLimits.MAX_ITEMS) return false
+        var score = 0L
+        var moves = 0L
+        var lines = 0L
+        var balls = 0L
+        var duration = 0L
+        for (record in history) {
+            if (!DataLimits.count(record.score.toLong()) || !DataLimits.count(record.moves.toLong()) ||
+                !DataLimits.count(record.lines.toLong()) || !DataLimits.count(record.balls.toLong()) ||
+                !DataLimits.count(record.maxLine.toLong()) || !DataLimits.millis(record.durationMs)) return false
+            score += record.score
+            moves += record.moves
+            lines += record.lines
+            balls += record.balls
+            duration += record.durationMs
+            if (score > DataLimits.MAX_COUNT.toLong() || moves > DataLimits.MAX_COUNT.toLong() || lines > DataLimits.MAX_COUNT.toLong() ||
+                balls > DataLimits.MAX_COUNT.toLong() || duration > DataLimits.MAX_MILLIS) return false
+        }
+        return true
+    }
+
+    /** The fully parsed or merged state must satisfy this before any import write occurs. */
+    fun isImportStateWithinLimits(history: List<GameRecord>, progress: Progress, ledger: Ledger): Boolean {
+        if (!isSafeHistory(history) || !ProgressTracker.isWithinLimits(progress) || ledger.size > DataLimits.MAX_ITEMS) return false
+        var games = 0L
+        var completed = 0L
+        for (day in ledger.values) {
+            if (!DataLimits.count(day.games.toLong()) || !DataLimits.count(day.completed.toLong()) || !DataLimits.count(day.best.toLong()) ||
+                !DataLimits.longCount(day.score) || !DataLimits.longCount(day.moves) || !DataLimits.longCount(day.lines) || !DataLimits.longCount(day.playMs)) return false
+            games += day.games
+            completed += day.completed
+            if (games > DataLimits.MAX_COUNT.toLong() || completed > DataLimits.MAX_COUNT.toLong()) return false
+        }
+        return true
     }
 
     /** Adds the games of a backup without duplicates; nothing already here is lost. */

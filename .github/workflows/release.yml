@@ -1,21 +1,16 @@
 name: Release
 
-# Merging to main publishes a release when package.json holds a version that has no release yet.
-# Pushing a v*.*.* tag by hand, or running the workflow manually, does the same.
-
+# Merging a reviewed revision to main prepares an unsigned release artifact.
+# The default-branch Publish signed release workflow validates, signs and publishes it.
 on:
   push:
     branches: [main]
-    tags: ['v*.*.*']
-  workflow_dispatch:
 
 permissions:
-  contents: write
-  id-token: write
-  attestations: write
+  contents: read
 
 concurrency:
-  group: release
+  group: release-build
   cancel-in-progress: false
 
 jobs:
@@ -34,9 +29,6 @@ jobs:
           ANDROID="$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' android/app/build.gradle.kts)"
           echo "web=$WEB android=$ANDROID"
           test "$WEB" = "$ANDROID" || { echo "::error::package.json ($WEB) and android versionName ($ANDROID) differ"; exit 1; }
-          if [[ "$GITHUB_REF_TYPE" == "tag" && "${GITHUB_REF_NAME#v}" != "$WEB" ]]; then
-            echo "::error::tag $GITHUB_REF_NAME does not match version $WEB"; exit 1
-          fi
           echo "version=$WEB" >> "$GITHUB_OUTPUT"
           if gh release view "v$WEB" >/dev/null 2>&1; then
             echo "publish=false" >> "$GITHUB_OUTPUT"
@@ -86,58 +78,25 @@ jobs:
       - name: Package the web app
         run: (cd dist && zip -qr "../ColorLines-${VERSION}-web.zip" .)
 
-      - name: Restore the release signing key
-        env:
-          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
-        run: |
-          if [ -n "$KEYSTORE_B64" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
-            echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
-          else
-            echo "::warning::No signing key in secrets: the APK is signed with the debug key"
-          fi
-
-      - name: Test and build the Android app
+      - name: Test and build the unsigned Android app
         working-directory: android
         env:
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_UNSIGNED_RELEASE: 'true'
         run: ./gradlew :core-engine:test testDebugUnitTest assembleRelease
 
-      - name: The APK must carry the project's release signature
+      - name: Prepare the unsigned release artifact
         run: |
-          APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
-          GOT="$("$APKSIGNER" verify --print-certs android/app/build/outputs/apk/release/app-release.apk | sed -n 's/.*certificate SHA-256 digest: //p' | head -1 | tr 'a-f' 'A-F')"
-          WANT="$(sed -n 's/.*PROJECT_KEY_SHA256 = "\(.*\)".*/\1/p' android/core-engine/src/main/kotlin/io/github/basil_as/basillines/engine/Updates.kt)"
-          echo "signed with $GOT, expected $WANT"
-          test -n "$GOT" && test "$GOT" = "$WANT"
+          cp android/app/build/outputs/apk/release/app-release-unsigned.apk ColorLines-unsigned.apk
+          jq -n --arg version "$VERSION" --arg sourceSha "$GITHUB_SHA" \
+            '{version: $version, sourceSha: $sourceSha}' > release-metadata.json
 
-      - name: Name the files and checksum them
-        run: |
-          cp android/app/build/outputs/apk/release/app-release.apk "ColorLines-${VERSION}.apk"
-          # The same file under a fixed name, so releases/latest/download/ColorLines.apk is always the newest APK.
-          cp "ColorLines-${VERSION}.apk" ColorLines.apk
-          sha256sum ColorLines-* ColorLines.apk > SHA256SUMS.txt
-          cat SHA256SUMS.txt
-
-      - name: Attest build provenance
-        uses: actions/attest-build-provenance@v4
+      - name: Upload the immutable unsigned release
+        uses: actions/upload-artifact@v7
         with:
-          subject-path: |
-            ColorLines-*.apk
-            ColorLines-*-web.zip
-
-      - name: Publish the release
-        uses: softprops/action-gh-release@v3
-        with:
-          tag_name: v${{ env.VERSION }}
-          target_commitish: ${{ github.sha }}
-          name: Color Lines v${{ env.VERSION }}
-          generate_release_notes: true
-          fail_on_unmatched_files: true
-          files: |
-            ColorLines-*.apk
-            ColorLines.apk
-            ColorLines-*-web.zip
-            SHA256SUMS.txt
+          name: ColorLines-unsigned-release
+          path: |
+            ColorLines-unsigned.apk
+            ColorLines-${{ env.VERSION }}-web.zip
+            release-metadata.json
+          if-no-files-found: error
+          retention-days: 1

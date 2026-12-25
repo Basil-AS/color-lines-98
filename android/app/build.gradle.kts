@@ -17,8 +17,9 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
-    // CI signs releases with the project key from repository secrets; a local build falls back to the debug key.
+    // Privileged CI signs an explicitly unsigned artifact after the build; local builds still use the debug key.
     val releaseKeystore: String? = System.getenv("ANDROID_KEYSTORE_FILE")
+    val unsignedRelease = System.getenv("ANDROID_UNSIGNED_RELEASE") == "true"
     signingConfigs {
         if (releaseKeystore != null) {
             create("release") {
@@ -33,7 +34,11 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName(if (releaseKeystore != null) "release" else "debug")
+            signingConfig = when {
+                releaseKeystore != null -> signingConfigs.getByName("release")
+                unsignedRelease -> null
+                else -> signingConfigs.getByName("debug")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
