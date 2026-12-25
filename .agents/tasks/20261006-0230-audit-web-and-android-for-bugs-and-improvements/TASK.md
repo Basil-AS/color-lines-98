@@ -98,7 +98,7 @@ NEXT:
 | `npm test -- --pool=threads --maxWorkers=1` | 883 passed / 26 files | working tree, 2026-10-13 |
 | `npm run lint && npm run typecheck && npm run build` | passed | working tree, 2026-10-13 |
 | `npm audit --audit-level=high` | 0 vulnerabilities | working tree, 2026-10-13 |
-| Focused theme E2E on `PW_CHROMIUM=/home/basil/.local/bin/chromium` | 16 passed (computed styles + 15 responsive theme cases) | working tree, 2026-10-13 |
+| Focused theme E2E | Cover computed styles and responsive layouts through the project test environment |
 | Full E2E | Not clean locally: bundled Chromium SIGTRAP; system Chromium intermittently exits at launch with libseccomp BPF export error | environment limitation, 2026-10-13 |
 | `./gradlew --max-workers=2 :app:testDebugUnitTest :core-engine:test :app:assembleRelease` | BUILD SUCCESSFUL | working tree, 2026-10-13 |
 | `git diff --check` | clean | working tree, 2026-10-13 |
