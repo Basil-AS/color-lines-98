@@ -11,8 +11,8 @@ android {
         applicationId = "io.github.basil_as.basillines"
         minSdk = 26
         targetSdk = 37
-        versionCode = 24
-        versionName = "4.1.0"
+        versionCode = 25
+        versionName = "4.2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

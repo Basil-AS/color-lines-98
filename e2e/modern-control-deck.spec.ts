@@ -78,6 +78,20 @@ for (const viewport of VIEWPORTS) {
 
     const buttons = page.locator('.controls-group .ctrl-btn');
     await expect(buttons).toHaveCount(7);
+    const clippedButtons = await page.locator('.controls-group').evaluate((rail) => {
+      const railRect = rail.getBoundingClientRect();
+      return Array.from(rail.querySelectorAll<HTMLElement>('.ctrl-btn'))
+        .map((btn) => {
+          const rect = btn.getBoundingClientRect();
+          return {
+            label: btn.getAttribute('aria-label'),
+            clippedLeft: rect.left < railRect.left - 1,
+            clippedRight: rect.right > railRect.right + 1,
+          };
+        })
+        .filter((item) => item.clippedLeft || item.clippedRight);
+    });
+    expect(clippedButtons, 'control buttons must not be clipped horizontally by the rail').toEqual([]);
     const accessibleNames = await buttons.evaluateAll((controls) =>
       controls.map((control) => control.getAttribute('aria-label')),
     );
@@ -194,3 +208,27 @@ test('large-font modern controls split into clear primary and compact utility ra
     await expect(sound.locator('.control-label')).toHaveText('Звук');
   }
 });
+
+test('desktop right rail keeps mode strip directly below controls without a large void', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.addInitScript(() => {
+    localStorage.setItem('colorlines_lang', 'en');
+    localStorage.setItem('colorlines_theme', 'modern');
+  });
+  await page.goto('/');
+  await expect(page.locator('.board-grid')).toBeVisible();
+
+  const layout = await page.evaluate(() => {
+    const header = document.querySelector('.hud-header')!.getBoundingClientRect();
+    const mode = document.querySelector('.mode-strip')!.getBoundingClientRect();
+    const win = document.querySelector('.game-window')!.getBoundingClientRect();
+    return {
+      modeGap: mode.top - header.bottom,
+      leftMargin: win.left,
+      rightMargin: window.innerWidth - win.right,
+    };
+  });
+  expect(layout.modeGap, 'mode strip should follow controls without a large spacer').toBeLessThanOrEqual(24);
+  expect(Math.abs(layout.leftMargin - layout.rightMargin)).toBeLessThanOrEqual(2);
+});
+

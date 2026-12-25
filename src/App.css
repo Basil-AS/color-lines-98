@@ -3772,9 +3772,10 @@ body[data-grid='thin'][data-cells='rounded'] .board-cell { border-radius: 4px; }
   align-items: flex-start;
   gap: 2px;
   min-width: 0;
-  padding: 2px 4px;
-  border: 0;
-  background: none;
+  padding: 7px 10px;
+  border: 1px solid color-mix(in srgb, var(--panel-border) 80%, transparent);
+  border-radius: calc(var(--adaptive-radius) - 2px);
+  background: var(--stat-bg);
   text-align: start;
 }
 
@@ -3797,14 +3798,15 @@ body[data-grid='thin'][data-cells='rounded'] .board-cell { border-radius: 4px; }
 
 .adaptive-game .next-balls-preview {
   min-height: 0;
-  padding: 2px 4px;
+  padding: 7px 10px;
   flex: none;
   flex-direction: column;
   align-items: flex-start;
   justify-content: center;
   gap: 3px;
-  border: 0;
-  background: transparent;
+  border: 1px solid color-mix(in srgb, var(--panel-border) 80%, transparent);
+  border-radius: calc(var(--adaptive-radius) - 2px);
+  background: var(--stat-bg);
 }
 
 .adaptive-game .next-balls-preview .ball-mini {
@@ -3849,6 +3851,7 @@ body[data-grid='thin'][data-cells='rounded'] .board-cell { border-radius: 4px; }
   text-align: center;
   font-size: 0.7rem;
   line-height: 1.15;
+  transition: background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, transform 0.15s ease;
 }
 
 .adaptive-game .controls-group .ctrl-btn svg {
@@ -3856,9 +3859,14 @@ body[data-grid='thin'][data-cells='rounded'] .board-cell { border-radius: 4px; }
 }
 
 .adaptive-game .primary-controls .ctrl-btn {
-  background: transparent;
+  background: color-mix(in srgb, var(--ctrl-bg) 35%, var(--panel-bg));
   border-color: var(--panel-border);
   font-weight: 600;
+}
+
+.adaptive-game .primary-controls .ctrl-btn:hover:not(:disabled) {
+  background: var(--ctrl-hover);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--panel-border));
 }
 
 .adaptive-game .primary-controls .control-new-game {
@@ -3866,6 +3874,13 @@ body[data-grid='thin'][data-cells='rounded'] .board-cell { border-radius: 4px; }
   border-color: var(--accent);
   color: var(--on-accent);
   font-weight: 700;
+  box-shadow: 0 2px 10px var(--accent-glow);
+}
+
+.adaptive-game .primary-controls .control-new-game:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 90%, var(--on-accent));
+  border-color: var(--accent);
+  box-shadow: 0 4px 14px var(--accent-glow);
 }
 
 .adaptive-game .secondary-controls .ctrl-btn {
@@ -3880,7 +3895,8 @@ body[data-grid='thin'][data-cells='rounded'] .board-cell { border-radius: 4px; }
 }
 
 .adaptive-game .secondary-controls .ctrl-btn:hover:not(:disabled) {
-  border-color: var(--panel-border);
+  background: var(--ctrl-hover);
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--panel-border));
 }
 
 .adaptive-game .control-label {
@@ -3896,12 +3912,13 @@ body[data-grid='thin'][data-cells='rounded'] .board-cell { border-radius: 4px; }
   .adaptive-game .controls-group:not(.is-training) {
     max-height: max(102px, calc(100dvh - 176px));
     overflow-y: auto;
+    overflow-x: hidden;
     overscroll-behavior: contain;
     scrollbar-width: thin;
   }
 
   .adaptive-game .secondary-controls {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 4.75em), 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 5.25em), 1fr));
   }
 
   .adaptive-game .primary-controls {
@@ -3915,23 +3932,17 @@ body[data-grid='thin'][data-cells='rounded'] .board-cell { border-radius: 4px; }
     width: auto;
     min-width: max-content;
   }
-
-  .adaptive-game .controls-group:not(.is-training) > .primary-controls,
-  .adaptive-game .controls-group:not(.is-training) > .secondary-controls {
-    width: calc(100% + 12px);
-    margin-inline-end: -12px;
-  }
 }
 
 .adaptive-game .mode-strip {
   padding: 0 8px 6px;
-  gap: 4px;
+  gap: 6px;
   border-bottom: 0;
 }
 
 .adaptive-game .strip-btn {
   min-height: 36px;
-  padding: 4px 6px;
+  padding: 4px 10px;
 }
 
 .adaptive-game .board-container {
@@ -3957,13 +3968,13 @@ body[data-grid='thin'][data-cells='rounded'] .board-cell { border-radius: 4px; }
 
 .adaptive-game .footer-tools {
   width: 100%;
-  justify-content: flex-end;
+  justify-content: center;
   gap: 6px;
 }
 
 .adaptive-game .footer-tools .ctrl-btn {
   min-height: 36px;
-  padding: 4px;
+  padding: 4px 8px;
   gap: 4px;
   font-size: 0.75rem;
 }
@@ -3973,14 +3984,14 @@ body[data-grid='thin'][data-cells='rounded'] .board-cell { border-radius: 4px; }
   .adaptive-game .game-window {
     --play-size: min(calc(100dvh - var(--safe-block) - var(--frame-block, 2px)), calc(100vw - var(--safe-inline) - var(--rail-size) - var(--frame-inline, 2px)));
     display: grid;
-    width: calc(100vw - var(--safe-inline));
+    width: min(calc(100vw - var(--safe-inline)), calc(var(--play-size) + clamp(340px, 34vw, 430px) + var(--frame-inline, 2px)));
     height: calc(var(--play-size) + var(--frame-block, 2px));
     max-width: none;
     overflow-y: auto;
     overflow-x: hidden;
     contain: layout paint;
     grid-template-columns: var(--play-size) minmax(0, 1fr);
-    grid-template-rows: max-content max-content max-content;
+    grid-template-rows: max-content max-content 1fr;
     grid-template-areas: 'board header' 'board mode' 'board footer';
   }
 
@@ -3989,6 +4000,7 @@ body[data-grid='thin'][data-cells='rounded'] .board-cell { border-radius: 4px; }
     align-self: start;
     position: sticky;
     top: 0;
+    border-inline-end: 1px solid var(--panel-border);
   }
 
   .adaptive-game .board-grid {
@@ -3997,7 +4009,7 @@ body[data-grid='thin'][data-cells='rounded'] .board-cell { border-radius: 4px; }
 
   .adaptive-game .hud-header {
     grid-area: header;
-    padding: 12px;
+    padding: 16px 16px 10px;
     gap: 12px;
   }
 
@@ -4008,12 +4020,12 @@ body[data-grid='thin'][data-cells='rounded'] .board-cell { border-radius: 4px; }
 
   .adaptive-game .game-title {
     width: 100%;
-    font-size: 1.25rem;
+    font-size: 1.35rem;
   }
 
   .adaptive-game .hud-stats {
     width: 100%;
-    gap: 12px;
+    gap: 10px;
   }
 
   .adaptive-game .stat-box {
@@ -4026,17 +4038,19 @@ body[data-grid='thin'][data-cells='rounded'] .board-cell { border-radius: 4px; }
 
   .adaptive-game .mode-strip {
     grid-area: mode;
-    padding: 0 12px 12px;
+    padding: 0 16px 12px;
   }
 
   .adaptive-game .footer-row {
     grid-area: footer;
     align-content: end;
-    padding: 12px;
+    padding: 12px 16px 14px;
+    border-top: 1px solid color-mix(in srgb, var(--panel-border) 65%, transparent);
   }
 
   .adaptive-game .footer-credit {
     display: block;
+    margin-bottom: 4px;
   }
 
   .adaptive-game .footer-tools {
@@ -4045,14 +4059,38 @@ body[data-grid='thin'][data-cells='rounded'] .board-cell { border-radius: 4px; }
 
 }
 
+@media (min-width: 960px) and (min-height: 600px) {
+  .app-container.adaptive-game {
+    --safe-block: calc(max(16px, env(safe-area-inset-top)) + max(16px, env(safe-area-inset-bottom)));
+    --safe-inline: calc(max(16px, env(safe-area-inset-left)) + max(16px, env(safe-area-inset-right)));
+    padding-block: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-bottom));
+    padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right));
+  }
+
+  .adaptive-game .controls-group,
+  .adaptive-game .primary-controls,
+  .adaptive-game .secondary-controls {
+    gap: 6px;
+  }
+}
+
+@media (max-height: 600px), (max-width: 360px) {
+  .adaptive-game .stat-box,
+  .adaptive-game .next-balls-preview {
+    padding: 2px 6px;
+  }
+}
+
 /* Short windows keep all actions in reach without shrinking the board. */
 @media (max-height: 440px) and (min-width: 540px) {
   .adaptive-game .game-window {
+    width: calc(100vw - var(--safe-inline));
     grid-template-rows: max-content max-content max-content;
   }
 
   .adaptive-game .footer-row {
     align-content: start;
+    border-top: 0;
   }
 
   .adaptive-game .hud-header {
@@ -4073,11 +4111,12 @@ body[data-grid='thin'][data-cells='rounded'] .board-cell { border-radius: 4px; }
 
   .adaptive-game .hud-stats {
     width: 100%;
-    gap: 8px;
+    gap: 6px;
   }
 
-  .adaptive-game .stat-box {
-    padding: 0;
+  .adaptive-game .stat-box,
+  .adaptive-game .next-balls-preview {
+    padding: 1px 6px;
     min-width: 44px;
   }
 

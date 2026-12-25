@@ -2,6 +2,8 @@
 
 [![Web CI & GitHub Pages Deploy](https://github.com/Basil-AS/color-lines-98/actions/workflows/web-ci.yml/badge.svg)](https://github.com/Basil-AS/color-lines-98/actions/workflows/web-ci.yml)
 [![Android CI](https://github.com/Basil-AS/color-lines-98/actions/workflows/android-ci.yml/badge.svg)](https://github.com/Basil-AS/color-lines-98/actions/workflows/android-ci.yml)
+[![Latest Release](https://img.shields.io/github/v/release/Basil-AS/color-lines-98?label=Release&color=2563eb)](https://github.com/Basil-AS/color-lines-98/releases/latest)
+[![Platforms](https://img.shields.io/badge/Platforms-Web%20(PWA)%20%7C%20Android-10b981)](#get-color-lines)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 [Русская версия](README.ru.md)
@@ -9,9 +11,26 @@
 **Color Lines** (also known as Lines 98) is a modern port of the classic puzzle: a web version that runs in any browser
 and a native Android app, sharing one rule set.
 
+## Get Color Lines
+
+<p align="center">
+  <a href="https://basil-as.github.io/color-lines-98/">
+    <img src="docs/badges/play-on-web.svg" alt="Play in Browser — Web App (PWA)" height="58">
+  </a>
+  &nbsp;
+  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22io.github.basil_as.basillines%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2FBasil-AS%2Fcolor-lines-98%22%2C%22author%22%3A%22Basil-AS%22%2C%22name%22%3A%22Color%20Lines%22%2C%22additionalSettings%22%3A%22%7B%5C%22includePrereleases%5C%22%3Afalse%2C%5C%22fallbackToOlderReleases%5C%22%3Atrue%2C%5C%22apkFilterRegEx%5C%22%3A%5C%22%5EColorLines-%5B0-9%5D%2B%5C%5C%5C%5C.%5B0-9%5D%2B%5C%5C%5C%5C.%5B0-9%5D%2B%5C%5C%5C%5C.apk%24%5C%22%2C%5C%22appName%5C%22%3A%5C%22Color%20Lines%5C%22%2C%5C%22appAuthor%5C%22%3A%5C%22Basil-AS%5C%22%7D%22%7D">
+    <img src="docs/badges/get-it-on-obtainium.svg" alt="Get it on Obtainium" height="58">
+  </a>
+  &nbsp;
+  <a href="https://github.com/Basil-AS/color-lines-98/releases/latest">
+    <img src="docs/badges/get-it-on-github.svg" alt="Get it on GitHub" height="58">
+  </a>
+</p>
+
 - **Play in the browser:** <https://basil-as.github.io/color-lines-98/> (installable as an app, works offline)
-- **Android app:** `ColorLines-<version>.apk` on the [latest release](https://github.com/Basil-AS/color-lines-98/releases/latest)
-  (application id `io.github.basil_as.basillines`); the direct link to the newest APK is <https://github.com/Basil-AS/color-lines-98/releases/latest/download/ColorLines.apk>
+- **Android via [Obtainium](https://github.com/ImranR98/Obtainium) (recommended for automatic updates):** tap **Get it on Obtainium** above on your phone, paste `https://github.com/Basil-AS/color-lines-98` in Obtainium → *Add App*, or import [`obtainium.json`](obtainium.json). The configuration pre-selects the versioned signed APK (`^ColorLines-[0-9]+\.[0-9]+\.[0-9]+\.apk$`).
+- **Android direct APK (GitHub Releases):** `ColorLines-<version>.apk` on the [latest release](https://github.com/Basil-AS/color-lines-98/releases/latest)
+  (application id `io.github.basil_as.basillines`); direct link to the newest APK: <https://github.com/Basil-AS/color-lines-98/releases/latest/download/ColorLines.apk>
 
 ## Features
 

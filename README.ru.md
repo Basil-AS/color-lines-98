@@ -1,12 +1,35 @@
 # Color Lines
 
+[![Web CI & GitHub Pages Deploy](https://github.com/Basil-AS/color-lines-98/actions/workflows/web-ci.yml/badge.svg)](https://github.com/Basil-AS/color-lines-98/actions/workflows/web-ci.yml)
+[![Android CI](https://github.com/Basil-AS/color-lines-98/actions/workflows/android-ci.yml/badge.svg)](https://github.com/Basil-AS/color-lines-98/actions/workflows/android-ci.yml)
+[![Latest Release](https://img.shields.io/github/v/release/Basil-AS/color-lines-98?label=Release&color=2563eb)](https://github.com/Basil-AS/color-lines-98/releases/latest)
+[![Platforms](https://img.shields.io/badge/Platforms-Web%20(PWA)%20%7C%20Android-10b981)](#скачать-и-запустить)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 [English](README.md)
 
 **Color Lines** (известная также как Lines 98, «Цветные линии» в русских версиях; название игры мы не переводим) —
 современный порт классической головоломки: веб-версия для любого браузера и нативное Android-приложение с одним набором правил.
 
+## Скачать и запустить
+
+<p align="center">
+  <a href="https://basil-as.github.io/color-lines-98/">
+    <img src="docs/badges/play-on-web-ru.svg" alt="Играть в браузере — Веб-версия (PWA)" height="58">
+  </a>
+  &nbsp;
+  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22io.github.basil_as.basillines%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2FBasil-AS%2Fcolor-lines-98%22%2C%22author%22%3A%22Basil-AS%22%2C%22name%22%3A%22Color%20Lines%22%2C%22additionalSettings%22%3A%22%7B%5C%22includePrereleases%5C%22%3Afalse%2C%5C%22fallbackToOlderReleases%5C%22%3Atrue%2C%5C%22apkFilterRegEx%5C%22%3A%5C%22%5EColorLines-%5B0-9%5D%2B%5C%5C%5C%5C.%5B0-9%5D%2B%5C%5C%5C%5C.%5B0-9%5D%2B%5C%5C%5C%5C.apk%24%5C%22%2C%5C%22appName%5C%22%3A%5C%22Color%20Lines%5C%22%2C%5C%22appAuthor%5C%22%3A%5C%22Basil-AS%5C%22%7D%22%7D">
+    <img src="docs/badges/get-it-on-obtainium-ru.svg" alt="Доступно в Obtainium" height="58">
+  </a>
+  &nbsp;
+  <a href="https://github.com/Basil-AS/color-lines-98/releases/latest">
+    <img src="docs/badges/get-it-on-github-ru.svg" alt="Скачать на GitHub" height="58">
+  </a>
+</p>
+
 - **Играть в браузере:** <https://basil-as.github.io/color-lines-98/> (устанавливается как приложение, работает без сети)
-- **Android:** всегда свежий APK по прямой ссылке
+- **Android через [Obtainium](https://github.com/ImranR98/Obtainium) (рекомендуется для автообновлений):** нажмите карточку **Доступно в Obtainium** выше со смартфона, добавьте `https://github.com/Basil-AS/color-lines-98` вручную в Obtainium или импортируйте [`obtainium.json`](obtainium.json). Конфигурация автоматически выбирает подписанный релизный APK (`^ColorLines-[0-9]+\.[0-9]+\.[0-9]+\.apk$`).
+- **Android (прямой APK с GitHub Releases):** всегда свежий подписанный APK по прямой ссылке
   <https://github.com/Basil-AS/color-lines-98/releases/latest/download/ColorLines.apk> (идентификатор `io.github.basil_as.basillines`)
 
 ## Возможности
