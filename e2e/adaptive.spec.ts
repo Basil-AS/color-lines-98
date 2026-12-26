@@ -171,11 +171,17 @@ for (const viewport of WINDOWS) {
     expect(Math.abs(geometry.board.width - geometry.board.height)).toBeLessThan(1);
     expect(geometry.board.top).toBeGreaterThanOrEqual(0);
     expect(geometry.board.bottom).toBeLessThanOrEqual(viewport.height);
-    const wide = viewport.width >= 960 || viewport.width / viewport.height >= 1.45;
-    const availableSquare = wide
-      ? Math.min(viewport.height - 32, viewport.width - 310)
-      : Math.min(viewport.width - 26, viewport.height - 265);
-    expect(geometry.board.width, 'the board uses the available short dimension').toBeGreaterThanOrEqual(availableSquare - 8);
+    const desktop = viewport.width >= 1024 && viewport.height >= 640;
+    if (desktop) {
+      expect(geometry.board.width, 'desktop board stays comfortable and well-proportioned').toBeGreaterThanOrEqual(480);
+      expect(geometry.board.width, 'desktop board does not over-stretch to full monitor height').toBeLessThanOrEqual(660);
+    } else {
+      const wide = viewport.width >= 960 || viewport.width / viewport.height >= 1.45;
+      const availableSquare = wide
+        ? Math.min(viewport.height - 32, viewport.width - 310)
+        : Math.min(viewport.width - 26, viewport.height - 265);
+      expect(geometry.board.width, 'the board uses the available short dimension').toBeGreaterThanOrEqual(availableSquare - 8);
+    }
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await expect(page.getByRole('dialog')).toBeVisible();
   });
@@ -186,7 +192,7 @@ test('large text retains the board and reachable actions in a wide window', asyn
   await page.goto('/');
   await page.evaluate(() => { document.documentElement.style.fontSize = '24px'; });
   const board = await page.locator('.board-grid').boundingBox();
-  expect(board!.width).toBeGreaterThan(600);
+  expect(board!.width).toBeGreaterThanOrEqual(480);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
 });
