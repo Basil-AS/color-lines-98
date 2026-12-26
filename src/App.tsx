@@ -1727,10 +1727,12 @@ export default function App() {
           </div>
         </main>
 
+        {!sprites && sidePanel}
+
         {footerNode}
       </div>
 
-      {sidePanel}
+      {sprites && sidePanel}
       {dialogs}
     </div>
   );
