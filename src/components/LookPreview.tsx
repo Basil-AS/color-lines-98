@@ -6,8 +6,8 @@ import { ballThemeClass } from '../themes';
 import type { Theme } from '../themes';
 
 /** Colour-vision simulations (Viénot matrices) so a look can be checked for balls that merge. */
-export const VISIONS = ['normal', 'grey', 'protan', 'deutan', 'tritan'] as const;
-export type Vision = (typeof VISIONS)[number];
+const VISIONS = ['normal', 'grey', 'protan', 'deutan', 'tritan'] as const;
+type Vision = (typeof VISIONS)[number];
 const MATRICES: Record<Exclude<Vision, 'normal' | 'grey'>, string> = {
   protan: '0.567 0.433 0 0 0  0.558 0.442 0 0 0  0 0.242 0.758 0 0  0 0 0 1 0',
   deutan: '0.625 0.375 0 0 0  0.7 0.3 0 0 0  0 0.3 0.7 0 0  0 0 0 1 0',

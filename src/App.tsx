@@ -241,7 +241,9 @@ export default function App() {
   const [custom, setCustom] = useState<CustomTheme>(loadCustomTheme);
   const [langPref, setLangPref] = useState<LanguagePref>(loadLanguagePref);
   const [soundEnabled, setSoundEnabled] = useState(() => soundManager.isEnabled);
-  const [dialog, setDialog] = useState<'help' | 'stats' | 'settings' | 'newgame' | 'goals' | null>(null);
+  const [dialog, setDialog] = useState<'help' | 'stats' | 'settings' | 'newgame' | 'goals' | null>(() =>
+    new URLSearchParams(window.location.search).get('new') === '1' ? 'newgame' : null,
+  );
   const [history, setHistory] = useState(loadHistory);
   const [progress, setProgress] = useState<Progress>(() => {
     const saved = loadProgress();
@@ -910,11 +912,10 @@ export default function App() {
     applyLook(theme, looks[theme], custom);
   }, [theme, looks, custom, shade]);
 
-  // The installed app's "New game" shortcut opens the dialog (it never restarts on its own).
+  // The installed app's "New game" shortcut opens the dialog (via lazy state) and strips ?new=1 from the URL.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     if (params.get('new') !== '1') return;
-    setDialog('newgame');
     params.delete('new');
     const rest = params.toString();
     window.history.replaceState(null, '', window.location.pathname + (rest ? `?${rest}` : '') + window.location.hash);
@@ -949,7 +950,9 @@ export default function App() {
 
   // The living board: effects are drawn over the board element of every look except the 1992 picture.
   const themeRef = useRef(theme);
-  themeRef.current = theme;
+  useEffect(() => {
+    themeRef.current = theme;
+  }, [theme]);
   useEffect(() => {
     const root = boardRef.current;
     if (!root) return;
@@ -1035,21 +1038,50 @@ export default function App() {
   const install = useInstall();
   const [showInstallHelp, setShowInstallHelp] = useState(false);
 
-  // The original keys: F1 help, F2 sound, F3 next, F4 restart.
+  // Keyboard shortcuts: DOS F1-F4 plus desktop Ctrl/Cmd+Z (undo), H (hint), M (mute), Escape (deselect).
   useEffect(() => {
-    if (!dos) return;
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if (dialog !== null) return;
-      const action: Record<string, () => void> = {
-        F1: () => setDosWindow((w) => (w === 'help' ? 'none' : 'help')),
-        F2: toggleSound,
-        F3: toggleNext,
-        F4: handleNewGame,
-      };
-      const run = action[e.key];
-      if (!run) return;
-      e.preventDefault();
-      run();
+      if (dialog !== null || showResult || showInstallHelp) return;
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) {
+        return;
+      }
+      if (dos) {
+        const action: Record<string, () => void> = {
+          F1: () => setDosWindow((w) => (w === 'help' ? 'none' : 'help')),
+          F2: toggleSound,
+          F3: toggleNext,
+          F4: handleNewGame,
+        };
+        const run = action[e.key];
+        if (run) {
+          e.preventDefault();
+          run();
+        }
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'z') {
+        if (!practiceActive && engine.canUndo) {
+          e.preventDefault();
+          handleUndo();
+        }
+        return;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === 'Escape' && engine.selectedPoint) {
+        e.preventDefault();
+        engine.unselect();
+        commit();
+        return;
+      }
+      const key = e.key.toLowerCase();
+      if (key === 'h' && !practiceActive && !engine.isGameOver && hintsLeft > 0) {
+        e.preventDefault();
+        handleHint();
+      } else if (key === 'm') {
+        e.preventDefault();
+        toggleSound();
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);

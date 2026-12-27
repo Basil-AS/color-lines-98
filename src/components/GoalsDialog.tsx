@@ -17,7 +17,7 @@ export function GoalsDialog({ lang, goals, goalStreak, dailyBest, onPlayDaily, o
   const t = (key: MessageKey) => translate(lang, key);
   return (
     <Dialog titleId="goals-title" title={t('goals.title')} onClose={onClose}>
-      <GoalsPanel lang={lang} goals={goals} goalStreak={goalStreak} dailyBest={dailyBest} onPlayDaily={onPlayDaily} />
+      <GoalsPanel lang={lang} goals={goals} goalStreak={goalStreak} dailyBest={dailyBest} onPlayDaily={onPlayDaily} headingLevel="h3" />
       <div className="modal-actions">
         <button type="button" className="modal-btn" onClick={onClose} data-autofocus>
           {t('btn.close')}

@@ -10,17 +10,19 @@ interface GoalsPanelProps {
   /** Best score of today's daily challenge, or null when it has not been played. */
   dailyBest: number | null;
   onPlayDaily?: () => void;
+  headingLevel?: 'h2' | 'h3';
 }
 
 const fmt = (value: number, type: string) => (type === 'efficiency' ? value.toFixed(1) : String(Math.round(value)));
 
-export function GoalsPanel({ lang, goals, goalStreak, dailyBest, onPlayDaily }: GoalsPanelProps) {
+export function GoalsPanel({ lang, goals, goalStreak, dailyBest, onPlayDaily, headingLevel = 'h2' }: GoalsPanelProps) {
   const t = (key: MessageKey, params?: Record<string, string | number>) => translate(lang, key, params);
   const allDone = goals.length > 0 && goals.every((g) => g.done);
+  const Heading = headingLevel;
 
   return (
     <section className="goals" aria-label={t('goals.title')}>
-      <h3 className="stats-subtitle">{t('goals.title')}</h3>
+      <Heading className="stats-subtitle">{t('goals.title')}</Heading>
       <ul className="goal-list">
         {goals.map(({ goal, value, done }) => (
           <li key={goal.id} className={`goal-item ${done ? 'done' : ''}`}>
