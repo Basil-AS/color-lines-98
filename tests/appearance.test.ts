@@ -23,7 +23,7 @@ import {
 import { applyLook } from '../src/applyLook';
 import { contrastRatio, luminance } from '../src/colorlab';
 import { THEMES, knownTheme, parseTheme } from '../src/themes';
-import { ballWarnings } from '../src/components/LookBuilder';
+import { ballWarnings } from '../src/lookWarnings';
 import { parseBackup } from '../src/backup';
 
 describe('theme families', () => {

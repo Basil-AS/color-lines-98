@@ -260,10 +260,7 @@ body {
 }
 
 .theme-modern .game-title {
-  background: linear-gradient(135deg, #ffffff, #9a9ab0);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
+  color: var(--title-color);
 }
 
 .theme-lines98 .game-title {
@@ -615,7 +612,7 @@ body {
   height: 82%;
   border-radius: 50%;
   position: relative;
-  transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1);
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2004,7 +2001,7 @@ input[role='switch']:focus-visible {
   --input-bg: #e8def8;
   --card-bg: #ece6f0;
   --danger: #b3261e;
-  --font-family: Roboto, 'Google Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-family: 'Google Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --radius: 28px;
   --radius-sm: 16px;
 }
@@ -2051,12 +2048,8 @@ input[role='switch']:focus-visible {
 }
 
 .theme-neon .game-title {
-  background: linear-gradient(90deg, #00f0ff, #ff3cdc);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
+  color: var(--title-color);
   text-shadow: none;
-  filter: drop-shadow(0 0 8px rgba(0, 240, 255, 0.5));
 }
 
 .theme-neon .stat-value {
@@ -2299,7 +2292,7 @@ input[role='switch']:focus-visible {
   --card-bg: rgba(0, 0, 0, 0.3);
   --danger: #ff5d8f;
 }
-.theme-synthwave .game-title { background: linear-gradient(90deg, #ffd166, #ff4fbf, #4fd5ff); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+.theme-synthwave .game-title { color: var(--title-color); }
 .theme-synthwave .board-cell { box-shadow: inset 0 0 0 1px rgba(79, 213, 255, 0.2); }
 .ball-synth { filter: drop-shadow(0 0 6px currentColor); }
 .theme-ocean {
@@ -2966,15 +2959,15 @@ input[role='switch']:focus-visible {
 }
 
 .ball-land {
-  animation: ballLand 0.36s cubic-bezier(0.3, 1.4, 0.5, 1);
+  animation: ballLand 0.3s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @keyframes ballLand {
   0% {
-    transform: scale(1.18, 0.78);
+    transform: scale(1.14, 0.84);
   }
-  45% {
-    transform: scale(0.92, 1.1);
+  50% {
+    transform: scale(0.95, 1.06);
   }
   100% {
     transform: scale(1, 1);
@@ -2982,7 +2975,7 @@ input[role='switch']:focus-visible {
 }
 
 .ball-pop {
-  animation: ballPop 0.5s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+  animation: ballPop 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @keyframes ballPop {
@@ -3874,13 +3867,26 @@ body[data-grid='thin'][data-cells='rounded'] .board-cell { border-radius: 4px; }
   border-color: var(--accent);
   color: var(--on-accent);
   font-weight: 700;
-  box-shadow: 0 2px 10px var(--accent-glow);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.18);
 }
 
 .adaptive-game .primary-controls .control-new-game:hover:not(:disabled) {
   background: color-mix(in srgb, var(--accent) 90%, var(--on-accent));
   border-color: var(--accent);
-  box-shadow: 0 4px 14px var(--accent-glow);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.adaptive-game .controls-group .ctrl-btn:active:not(:disabled),
+.adaptive-game .strip-btn:active:not(:disabled),
+.adaptive-game .footer-tools .ctrl-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.adaptive-game .ctrl-btn:focus-visible,
+.adaptive-game .strip-btn:focus-visible,
+.adaptive-game .modal-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .adaptive-game .secondary-controls .ctrl-btn {
@@ -4200,52 +4206,63 @@ body[data-grid='thin'][data-cells='rounded'] .board-cell { border-radius: 4px; }
   .adaptive-game .side-panel .goals {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    padding: 10px 12px;
-    background: var(--card-bg);
-    border: 1px solid color-mix(in srgb, var(--panel-border) 80%, transparent);
-    border-radius: 14px;
+    gap: 8px;
+    padding: 12px 0 4px;
+    background: transparent;
+    border: 0;
+    border-top: 1px solid color-mix(in srgb, var(--panel-border) 65%, transparent);
+    border-radius: 0;
   }
 
   .adaptive-game .side-panel .stats-subtitle {
     margin: 0;
-    font-size: 0.75rem;
+    font-size: 0.78rem;
+    line-height: 1.35;
     text-transform: uppercase;
-    letter-spacing: 0.05em;
+    letter-spacing: 0.06em;
     color: var(--text-muted);
   }
 
   .adaptive-game .side-panel .goal-list {
-    gap: 5px;
+    gap: 0;
   }
 
   .adaptive-game .side-panel .goal-item {
-    padding: 5px 9px;
-    gap: 3px;
-    background: color-mix(in srgb, var(--panel-bg) 70%, transparent);
-    border-radius: 10px;
+    padding: 7px 2px;
+    gap: 4px;
+    background: transparent;
+    border: 0;
+    border-bottom: 1px solid color-mix(in srgb, var(--panel-border) 50%, transparent);
+    border-radius: 0;
+  }
+
+  .adaptive-game .side-panel .goal-item:last-child {
+    border-bottom: 0;
+    padding-bottom: 2px;
   }
 
   .adaptive-game .side-panel .goal-text {
-    font-size: 0.8rem;
-    line-height: 1.2;
+    font-size: 0.84rem;
+    line-height: 1.38;
   }
 
   .adaptive-game .side-panel .goal-value {
-    font-size: 0.72rem;
+    font-size: 0.78rem;
+    line-height: 1.38;
   }
 
   .adaptive-game .side-panel .goal-note {
     margin: 0;
-    font-size: 0.72rem;
-    line-height: 1.25;
+    font-size: 0.78rem;
+    line-height: 1.42;
   }
 
   .adaptive-game .side-panel .modal-btn {
     margin-top: 2px;
-    min-height: 36px;
+    min-height: 38px;
     padding: 6px 12px;
-    font-size: 0.8rem;
+    font-size: 0.82rem;
+    line-height: 1.35;
     border-radius: 10px;
   }
 
@@ -4269,7 +4286,7 @@ body[data-grid='thin'][data-cells='rounded'] .board-cell { border-radius: 4px; }
   .adaptive-game .footer-tools .ctrl-btn {
     min-height: 34px;
     padding: 4px 7px;
-    font-size: 0.74rem;
+    font-size: 0.78rem;
   }
 
   .adaptive-game .footer-tools .scale-controls .ctrl-btn {
@@ -4280,6 +4297,23 @@ body[data-grid='thin'][data-cells='rounded'] .board-cell { border-radius: 4px; }
 
   .adaptive-game .footer-tools .scale-controls .scale-value {
     min-width: 48px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .modal-content {
+    animation: modalReveal 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  @keyframes modalReveal {
+    from {
+      opacity: 0;
+      transform: translateY(6px) scale(0.985);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
   }
 }
 
