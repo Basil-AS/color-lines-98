@@ -4300,23 +4300,6 @@ body[data-grid='thin'][data-cells='rounded'] .board-cell { border-radius: 4px; }
   }
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .modal-content {
-    animation: modalReveal 0.18s cubic-bezier(0.22, 1, 0.36, 1);
-  }
-
-  @keyframes modalReveal {
-    from {
-      opacity: 0;
-      transform: translateY(6px) scale(0.985);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0) scale(1);
-    }
-  }
-}
-
 @media (max-height: 600px), (max-width: 360px) {
   .adaptive-game .stat-box,
   .adaptive-game .next-balls-preview {
