@@ -41,7 +41,7 @@ private val Modern = Palette(
     background = Color(0xFF121217), panel = Color(0xFF1E1E24), chip = Color(0xFF141418),
     boardBackground = Color(0xFF17171C), cell = Color(0xFF2B2B36),
     text = Color(0xFFF0F0F5), textMuted = Color(0xFFB0B0BA),
-    statBackground = Color(0xFF141418), statLabel = Color(0xFFB0B0BA), statValue = Color(0xFF00E676),
+    statBackground = Color(0xFF141418), statLabel = Color(0xFFB0B0BA), statValue = Color(0xFFFFFFFF),
     accent = Color(0xFF00E676), onAccent = Color(0xFF06210F), danger = Color(0xFFFF5252),
     reachableDot = Color(0xFF4FC3F7).copy(alpha = 0.7f),
     dark = true, cellStyle = CellStyle.ROUNDED, ballStyle = BallStyle.GLOSSY, windowTitleBar = false

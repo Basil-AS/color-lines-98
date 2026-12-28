@@ -9,6 +9,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -173,6 +174,7 @@ fun BoardView(
     val shape = if (palette.square) RoundedCornerShape(0.dp) else RoundedCornerShape(16.dp)
     val framePadding = if (palette.square) 3.dp else 4.dp
 
+    val borderColor = palette.text.copy(alpha = if (palette.dark) 0.12f else 0.14f)
     Box(
         modifier = modifier
             .graphicsLayer {
@@ -182,6 +184,7 @@ fun BoardView(
             }
             .clip(shape)
             .background(palette.boardBackground)
+            .then(if (palette.square) Modifier else Modifier.border(1.dp, borderColor, shape))
             .padding(framePadding)
             .semantics { contentDescription = boardLabel }
     ) {

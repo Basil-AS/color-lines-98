@@ -1112,8 +1112,8 @@ private fun GameScreen(
     trainingPanel: (@Composable () -> Unit)? = null,
     trainingScores: Pair<Int, Int>? = null
 ) {
-    // Original artwork keeps its own chrome; all modern looks retain their Palette and builder rendering.
-    if (training || (palette.ballStyle != BallStyle.SPRITE && palette.ballStyle != BallStyle.DOS)) {
+    // Original retro windows (Win98 and DOS) keep their own chrome; all modern looks (including 98 Modern) use ModernGameScreen.
+    if (training || (!palette.windowTitleBar && palette.ballStyle != BallStyle.DOS)) {
         ModernGameScreen(
             palette, score, best, nextColors, canUndo, soundEnabled, snapshot,
             onCellTap, onUndo, onNewGame, onStats, onSettings, onHelp, onToggleSound, extras, trainingPanel, trainingScores
