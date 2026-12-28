@@ -153,4 +153,62 @@ class AdaptiveGameScreenTest {
         rule.onNodeWithContentDescription("Rules and info").performScrollTo().assertIsDisplayed()
     }
 
+    @Test fun portraitCompactDeckMatchesWebOrderWithSingleUtilityRow() {
+        show(360, 740)
+        val undo = rule.onNodeWithContentDescription("Undo move").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val hint = rule.onNodeWithContentDescription("Hint (3 left)").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val newGame = rule.onNodeWithContentDescription("New game").assertIsDisplayed().getUnclippedBoundsInRoot()
+        // Primary row order synced with Web Modern: Undo | Hint | New game (accent CTA on the right).
+        assertEquals(undo.top.value, hint.top.value, 1f)
+        assertEquals(undo.top.value, newGame.top.value, 1f)
+        assertTrue("Hint must be right of Undo", hint.left > undo.left)
+        assertTrue("New game must be right of Hint", newGame.left > hint.left)
+
+        // All four utility actions sit in one compact row beneath the primary row, each >= 48dp tall.
+        val utilities = listOf("Statistics", "Mute sound", "Settings", "Rules and info")
+            .map { rule.onNodeWithContentDescription(it).assertIsDisplayed().getUnclippedBoundsInRoot() }
+        utilities.forEach { bounds ->
+            assertTrue("Utility row must sit below primary row", bounds.top >= undo.bottom)
+            assertEquals("All 4 utility actions must share one row", utilities.first().top.value, bounds.top.value, 1f)
+            assertTrue("Utility target must be >= 48dp", bounds.bottom - bounds.top >= 48.dp)
+        }
+    }
+
+    @Test fun landscapeSidePanelBalancesPrimaryAndUtilityGridWithoutOrphans() {
+        show(899, 423)
+        val undo = rule.onNodeWithContentDescription("Undo move").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val hint = rule.onNodeWithContentDescription("Hint (3 left)").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val newGame = rule.onNodeWithContentDescription("New game").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertEquals(undo.top.value, hint.top.value, 1f)
+        assertEquals(undo.top.value, newGame.top.value, 1f)
+
+        val stats = rule.onNodeWithContentDescription("Statistics").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val sound = rule.onNodeWithContentDescription("Mute sound").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val settings = rule.onNodeWithContentDescription("Settings").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val rules = rule.onNodeWithContentDescription("Rules and info").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertEquals(stats.top.value, sound.top.value, 1f)
+        assertEquals(settings.top.value, rules.top.value, 1f)
+        assertTrue("Utility grid must have two rows", settings.top > stats.bottom)
+    }
+
+    @Test fun lines98PlusRendersInModernGameScreenWithAllActions() {
+        rule.setContent {
+            MaterialTheme {
+                Box(Modifier.size(360.dp, 740.dp).testTag("viewport")) {
+                    ModernGameScreen(
+                        paletteFor(AppTheme.LINES_98_PLUS), 420, 1280,
+                        listOf(BallColor.RED, BallColor.GREEN, BallColor.BLUE), true, true,
+                        BoardSnapshot(List(81) { null }, null, emptySet(), emptyMap()),
+                        {}, {}, {}, {}, {}, {}, {},
+                        GameExtras(modeLabel = "Classic", hintsLeft = 3, goalsLabel = "Goals 1/3")
+                    )
+                }
+            }
+        }
+        rule.onNodeWithTag("adaptive-game-board").assertIsDisplayed()
+        listOf("Undo move", "Hint (3 left)", "New game", "Statistics", "Mute sound", "Settings", "Rules and info", "Goals 1/3")
+            .forEach { rule.onNodeWithContentDescription(it).assertIsDisplayed() }
+    }
+
 }
+
