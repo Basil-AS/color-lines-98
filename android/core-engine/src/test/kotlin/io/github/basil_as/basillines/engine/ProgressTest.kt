@@ -32,6 +32,14 @@ class ProgressTest {
     }
 
     @Test
+    fun hostileExperienceIsBoundedWithoutAnOverflowLoop() {
+        val level = Levels.info(Int.MAX_VALUE)
+        assertEquals(DataLimits.MAX_XP, level.xp)
+        assertTrue(level.needed > 0)
+        assertEquals(DataLimits.MAX_XP, ProgressTracker.xpOf(Progress(totalScore = Int.MAX_VALUE, totalLines = Int.MAX_VALUE)))
+    }
+
+    @Test
     fun titlesNeverRunOut() {
         assertEquals(0, Levels.titleIndex(1))
         assertEquals(Levels.TITLE_COUNT - 1, Levels.titleIndex(1000))

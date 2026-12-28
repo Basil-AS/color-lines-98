@@ -1,5 +1,12 @@
 import { dayKey } from './progress';
 import type { GameRecord } from './stats';
+import {
+  DATA_MAX_ITEMS,
+  addDataCount,
+  addDataLongCount,
+  isDataCount,
+  isDataLongCount,
+} from './dataLimits';
 
 /**
  * The permanent day-by-day ledger. The game history keeps only the latest 1000 games, the ledger keeps one small entry
@@ -25,13 +32,13 @@ export function addGame(ledger: Ledger, record: GameRecord): Ledger {
   return {
     ...ledger,
     [key]: {
-      games: day.games + 1,
-      completed: day.completed + (record.completed ? 1 : 0),
-      score: day.score + record.score,
+      games: addDataCount(day.games, 1),
+      completed: addDataCount(day.completed, record.completed ? 1 : 0),
+      score: addDataLongCount(day.score, record.score),
       best: Math.max(day.best, record.score),
-      moves: day.moves + record.moves,
-      lines: day.lines + record.lines,
-      playMs: day.playMs + record.durationMs,
+      moves: addDataLongCount(day.moves, record.moves),
+      lines: addDataLongCount(day.lines, record.lines),
+      playMs: addDataLongCount(day.playMs, record.durationMs),
     },
   };
 }
@@ -60,23 +67,26 @@ export function mergeLedgersWithHistory(a: Ledger, b: Ledger, mergedHistory: rea
 }
 
 const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
-const count = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0);
+const count = (v: unknown): number => (isDataCount(v) ? v : 0);
+const longCount = (v: unknown): number => (isDataLongCount(v) ? v : 0);
 
 /** Validates untrusted stored or imported data. */
 export function sanitizeLedger(raw: unknown): Ledger {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return {};
+  const values = Object.entries(raw);
+  if (values.length > DATA_MAX_ITEMS) return {};
   const out: Ledger = {};
-  for (const [key, value] of Object.entries(raw)) {
+  for (const [key, value] of values) {
     if (!DAY_PATTERN.test(key) || typeof value !== 'object' || value === null) continue;
     const v = value as Record<string, unknown>;
     const entry: DayEntry = {
       games: count(v.games),
       completed: count(v.completed),
-      score: count(v.score),
+      score: longCount(v.score),
       best: count(v.best),
-      moves: count(v.moves),
-      lines: count(v.lines),
-      playMs: count(v.playMs),
+      moves: longCount(v.moves),
+      lines: longCount(v.lines),
+      playMs: longCount(v.playMs),
     };
     if (entry.games > 0) out[key] = { ...entry, completed: Math.min(entry.completed, entry.games) };
   }

@@ -45,11 +45,17 @@ object Insights {
 
     /** Scores in buckets of [size], including empty buckets between the lowest and highest. */
     fun scoreHistogram(games: List<GameRecord>, size: Int): List<HistogramBar> {
-        if (games.isEmpty()) return emptyList()
-        val last = games.maxOf { it.score } / size
+        if (games.isEmpty() || size <= 0) return emptyList()
+        val max = games.maxOf { it.score }.toLong()
+        val rawBars = max / size.toLong() + 1
+        val bucketSize = if (rawBars <= DataLimits.MAX_HISTOGRAM_BARS.toLong()) size.toLong() else {
+            val denominator = DataLimits.MAX_HISTOGRAM_BARS.toLong() * size.toLong()
+            ((max + 1 + denominator - 1) / denominator) * size.toLong()
+        }
+        val last = (max / bucketSize).toInt()
         val counts = IntArray(last + 1)
-        for (g in games) counts[g.score / size]++
-        return counts.mapIndexed { i, c -> HistogramBar(i * size, c) }
+        for (g in games) counts[(g.score.toLong() / bucketSize).toInt()]++
+        return counts.mapIndexed { i, c -> HistogramBar((i * bucketSize).toInt(), c) }
     }
 
     /** Monday first: 0 = Monday ... 6 = Sunday. */

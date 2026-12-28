@@ -17,6 +17,7 @@ import {
   xpOf,
 } from '../src/progress';
 import type { GameRecord } from '../src/stats';
+import { DATA_MAX_XP } from '../src/dataLimits';
 
 const at = (y: number, m: number, d: number, h = 12) => new Date(y, m - 1, d, h).getTime();
 
@@ -49,6 +50,13 @@ describe('levels', () => {
     expect(levelInfo(299).level).toBe(2);
     expect(levelInfo(300)).toMatchObject({ level: 3, into: 0, needed: 300 });
     expect(levelInfo(450).fraction).toBeCloseTo(0.5);
+  });
+
+  it('bounds hostile experience without iterating through levels', () => {
+    const level = levelInfo(Number.POSITIVE_INFINITY);
+    expect(level.xp).toBe(DATA_MAX_XP);
+    expect(level.needed).toBeGreaterThan(0);
+    expect(xpOf({ ...emptyProgress(), totalScore: Number.MAX_SAFE_INTEGER })).toBe(DATA_MAX_XP);
   });
 
   it('maps levels to titles and never runs out of titles', () => {

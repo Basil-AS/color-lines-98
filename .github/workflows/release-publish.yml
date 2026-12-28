@@ -1,0 +1,182 @@
+name: Publish signed release
+
+# This workflow always comes from the default branch. Configure android-signing
+# for required reviewers and main-only deployments. Define the ANDROID_SIGNING_*
+# secrets only there, and remove the legacy repository or organization secrets.
+on:
+  workflow_run:
+    workflows: ['Release']
+    types: [completed]
+
+permissions:
+  actions: read
+  attestations: write
+  contents: write
+  id-token: write
+
+concurrency:
+  group: release-publish
+  cancel-in-progress: false
+
+jobs:
+  authorize:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    permissions:
+      actions: read
+      contents: read
+    runs-on: ubuntu-latest
+    outputs:
+      artifact_digest: ${{ steps.artifact.outputs.artifact_digest }}
+      artifact_id: ${{ steps.artifact.outputs.artifact_id }}
+      publish: ${{ steps.artifact.outputs.publish }}
+    env:
+      SOURCE_RUN_ID: ${{ github.event.workflow_run.id }}
+      SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - name: Verify the approved source revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$SOURCE_RUN_ID" =~ ^[0-9]+$ ]]
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          CURRENT_MAIN="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
+          test "$SOURCE_SHA" = "$CURRENT_MAIN"
+
+      - id: artifact
+        name: Select the immutable unsigned release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ARTIFACTS="$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID/artifacts?per_page=100" \
+            --jq '.artifacts[] | select(.name == "ColorLines-unsigned-release") | [.id, .digest] | @tsv')"
+          if [ -z "$ARTIFACTS" ]; then
+            echo 'publish=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          test "$(sed '/^$/d' <<< "$ARTIFACTS" | wc -l)" -eq 1
+          IFS=$'\t' read -r ARTIFACT_ID ARTIFACT_DIGEST <<< "$ARTIFACTS"
+          [[ "$ARTIFACT_ID" =~ ^[0-9]+$ ]]
+          [[ "$ARTIFACT_DIGEST" =~ ^sha256:[0-9a-fA-F]{64}$ ]]
+          echo 'publish=true' >> "$GITHUB_OUTPUT"
+          echo "artifact_id=$ARTIFACT_ID" >> "$GITHUB_OUTPUT"
+          echo "artifact_digest=$ARTIFACT_DIGEST" >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: authorize
+    if: needs.authorize.outputs.publish == 'true'
+    environment: android-signing
+    runs-on: ubuntu-latest
+    env:
+      ARTIFACT_DIGEST: ${{ needs.authorize.outputs.artifact_digest }}
+      ARTIFACT_ID: ${{ needs.authorize.outputs.artifact_id }}
+      EXPECTED_CERT_SHA256: 5D3030E9363804C3F732D1A72BB683E1997F73D0454A1362C0FF5BF463271993
+      SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - name: Revalidate the approved source revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          CURRENT_MAIN="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
+          test "$SOURCE_SHA" = "$CURRENT_MAIN"
+
+      - name: Download the immutable unsigned release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$ARTIFACT_ID" =~ ^[0-9]+$ ]]
+          [[ "$ARTIFACT_DIGEST" =~ ^sha256:[0-9a-fA-F]{64}$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > "$RUNNER_TEMP/release-artifact.zip"
+          echo "${ARTIFACT_DIGEST#sha256:}  $RUNNER_TEMP/release-artifact.zip" | sha256sum --check --status
+          mkdir "$RUNNER_TEMP/release-artifact"
+          unzip -q "$RUNNER_TEMP/release-artifact.zip" -d "$RUNNER_TEMP/release-artifact"
+          test "$(find "$RUNNER_TEMP/release-artifact" -type f | wc -l)" -eq 3
+
+      - name: Verify the release metadata
+        run: |
+          VERSION="$(jq -er '.version | strings' "$RUNNER_TEMP/release-artifact/release-metadata.json")"
+          METADATA_SHA="$(jq -er '.sourceSha | strings' "$RUNNER_TEMP/release-artifact/release-metadata.json")"
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]
+          test "$METADATA_SHA" = "$SOURCE_SHA"
+          test -f "$RUNNER_TEMP/release-artifact/ColorLines-unsigned.apk"
+          test -f "$RUNNER_TEMP/release-artifact/ColorLines-${VERSION}-web.zip"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v6
+        with:
+          java-version: '21'
+          distribution: temurin
+
+      - uses: android-actions/setup-android@v4
+        with:
+          log-accepted-android-sdk-licenses: false
+
+      - name: Install the Android signing tools
+        run: sdkmanager 'build-tools;36.0.0'
+
+      - name: Restore the protected signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_SIGNING_KEYSTORE_B64 }}
+        run: |
+          test -n "$KEYSTORE_B64"
+          umask 077
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/android-signing.keystore"
+
+      - name: Sign the approved release artifact
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_SIGNING_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_SIGNING_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_SIGNING_KEY_PASSWORD }}
+        run: |
+          test -n "$ANDROID_KEYSTORE_PASSWORD"
+          test -n "$ANDROID_KEY_ALIAS"
+          test -n "$ANDROID_KEY_PASSWORD"
+          APKSIGNER="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          "$APKSIGNER" sign \
+            --ks "$RUNNER_TEMP/android-signing.keystore" \
+            --ks-key-alias "$ANDROID_KEY_ALIAS" \
+            --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
+            --key-pass env:ANDROID_KEY_PASSWORD \
+            --out "ColorLines-${VERSION}.apk" \
+            "$RUNNER_TEMP/release-artifact/ColorLines-unsigned.apk"
+
+      - name: Remove the temporary signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/android-signing.keystore"
+
+      - name: Verify the release signature
+        run: |
+          APKSIGNER="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          GOT="$("$APKSIGNER" verify --print-certs "ColorLines-${VERSION}.apk" | sed -n 's/.*certificate SHA-256 digest: //p' | head -1 | tr 'a-f' 'A-F')"
+          test -n "$GOT" && test "$GOT" = "$EXPECTED_CERT_SHA256"
+
+      - name: Name and checksum the release files
+        run: |
+          cp "ColorLines-${VERSION}.apk" ColorLines.apk
+          cp "$RUNNER_TEMP/release-artifact/ColorLines-${VERSION}-web.zip" .
+          sha256sum "ColorLines-${VERSION}.apk" ColorLines.apk "ColorLines-${VERSION}-web.zip" > SHA256SUMS.txt
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: |
+            ColorLines-${{ env.VERSION }}.apk
+            ColorLines-${{ env.VERSION }}-web.zip
+
+      - name: Publish the release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: v${{ env.VERSION }}
+          target_commitish: ${{ env.SOURCE_SHA }}
+          name: Color Lines v${{ env.VERSION }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            ColorLines-${{ env.VERSION }}.apk
+            ColorLines.apk
+            ColorLines-${{ env.VERSION }}-web.zip
+            SHA256SUMS.txt

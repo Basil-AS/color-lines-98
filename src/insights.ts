@@ -1,5 +1,6 @@
 import { dayKey } from './progress';
 import type { GameRecord } from './stats';
+import { DATA_MAX_HISTOGRAM_BARS } from './dataLimits';
 
 /** Analysis of the recorded games. All inputs are newest first, as kept in the history. */
 
@@ -53,10 +54,15 @@ export interface HistogramBar {
 
 /** Scores in buckets of `size`, including empty buckets between the lowest and highest. */
 export function scoreHistogram(games: readonly GameRecord[], size: number): HistogramBar[] {
-  if (games.length === 0) return [];
-  const last = Math.floor(Math.max(...games.map((g) => g.score)) / size);
-  const bars = Array.from({ length: last + 1 }, (_, i) => ({ from: i * size, count: 0 }));
-  for (const g of games) bars[Math.floor(g.score / size)].count++;
+  if (games.length === 0 || !Number.isSafeInteger(size) || size <= 0) return [];
+  const max = games.reduce((highest, game) => Math.max(highest, game.score), 0);
+  const rawBars = Math.floor(max / size) + 1;
+  const bucketSize = rawBars <= DATA_MAX_HISTOGRAM_BARS
+    ? size
+    : Math.ceil((max + 1) / (DATA_MAX_HISTOGRAM_BARS * size)) * size;
+  const last = Math.floor(max / bucketSize);
+  const bars = Array.from({ length: last + 1 }, (_, i) => ({ from: i * bucketSize, count: 0 }));
+  for (const g of games) bars[Math.floor(g.score / bucketSize)].count++;
   return bars;
 }
 

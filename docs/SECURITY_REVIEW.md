@@ -10,8 +10,8 @@ Reviewed with the workstation's `security-review`, `seo`, `better-accessibility`
 | Files the player loads (backup import) | hostile content | strict parser, size limit, every part validated as stored data; spreadsheet export defuses formula cells; tests on both platforms |
 | Android permissions | `VIBRATE` and `INTERNET` | `INTERNET` only for the update check (one HTTPS request to the project's GitHub release, once a day, switchable in Settings); no storage, no phone state. The download link must start with the project's release URL, and Android refuses an APK that is not signed with the same key |
 | Android backup | `allowBackup` is on | accepted: it restores the game after a reinstall and holds no secrets |
-| GitHub Actions | secrets and untrusted input | secrets only in jobs that run on `main` or tags; the PR-title check reads the title through an environment variable; the labeler runs without checking out pull-request code |
-| Release signing | debug key used before 1.4.0 | project key in repository secrets; the key file is kept only outside the repository |
+| GitHub Actions | secrets and untrusted input | selected refs only build unsigned artifacts; default-branch `workflow_run` jobs require the current `main` SHA, same-repository origin, and the immutable artifact digest before signing or publishing |
+| Release signing | debug key used before 1.4.0 | project key must be restricted to the reviewed, main-only `android-signing` environment; repository and organization signing secrets are forbidden, and the temporary key is removed immediately after signing |
 | Dependencies | `npm audit` | clean at high level and above (runs in CI); dependency review on every PR |
 | SEO | no canonical link, sharing tags, structured data, robots or sitemap; empty page for crawlers | added; the page has a real heading and text before the app starts |
 | Accessibility | automated audit | axe (WCAG 2 A/AA) over all 12 looks and the statistics, new-game, settings dialogs: no serious or critical violations; one contrast failure found and fixed |

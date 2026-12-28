@@ -705,11 +705,23 @@ fun ColorLinesApp(storage: GameStorage, soundManager: SoundManager, onSystemBars
     fun applyImport(b: io.github.basil_as.basillines.engine.Backup, replace: Boolean) {
         val backups = io.github.basil_as.basillines.engine.Backups
         val nextHistory = if (replace) b.history else backups.mergeHistories(history, b.history)
+        if (!backups.isSafeHistory(nextHistory)) {
+            dataMessage = bad
+            pendingImport = null
+            return
+        }
         val nextProgress = if (replace) b.progress else backups.mergeProgress(progress, b.progress, nextHistory)
+        val nextHall = if (replace) b.hall else backups.mergeHalls(hall, b.hall)
+        val nextLedger = if (replace) b.ledger else io.github.basil_as.basillines.engine.Careers.mergeWithHistory(ledger, b.ledger, nextHistory)
+        if (!backups.isImportStateWithinLimits(nextHistory, nextProgress, nextLedger)) {
+            dataMessage = bad
+            pendingImport = null
+            return
+        }
         history = nextHistory; storage.history = nextHistory
         progress = nextProgress; storage.progress = nextProgress
-        hall = if (replace) b.hall else backups.mergeHalls(hall, b.hall); storage.hall = hall
-        ledger = if (replace) b.ledger else io.github.basil_as.basillines.engine.Careers.mergeWithHistory(ledger, b.ledger, nextHistory); storage.ledger = ledger
+        hall = nextHall; storage.hall = hall
+        ledger = nextLedger; storage.ledger = ledger
         bestScore = maxOf(bestScore, nextProgress.bestScore); storage.bestScore = bestScore
         if (replace) {
             val st = b.settings

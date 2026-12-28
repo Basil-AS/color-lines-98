@@ -109,6 +109,7 @@ describe('endless milestones', () => {
     expect(far.fraction).toBeGreaterThanOrEqual(0);
     expect(far.fraction).toBeLessThan(1);
     expect(ladder(2.4, 1)).toMatchObject({ previous: 1, next: 2.5 });
+    expect(Number.isFinite(ladder(Number.POSITIVE_INFINITY, 1).next)).toBe(true);
   });
 
   it('builds all tracks from the totals', () => {
